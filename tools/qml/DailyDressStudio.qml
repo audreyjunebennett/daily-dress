@@ -197,16 +197,19 @@ ApplicationWindow {
     component CompareDivider: MouseArea {
         property real fraction: .5
         signal moved(real position)
-        x: parent.width * fraction - 12
-        width: 24; height: parent.height
+        property int gripWidth: 20
+        property int gripHeight: 34
+        x: parent.width * fraction - width / 2
+        width: gripWidth + 4; height: parent.height
         cursorShape: Qt.SplitHCursor
         onPositionChanged: function(mouse) {
             if (pressed) moved(Math.max(.05, Math.min(.95, mapToItem(parent, mouse.x, mouse.y).x / parent.width)))
         }
-        Rectangle { x: 11; width: 2; height: parent.height; color: window.accent; opacity: .6 }
+        Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 2; height: parent.height; color: window.accent; opacity: .6 }
         Rectangle {
-            x: 2; y: parent.height / 2 - 17; width: 20; height: 34
-            radius: 10; color: "#ffffff"; border.color: window.accent
+            anchors.centerIn: parent
+            width: parent.gripWidth; height: parent.gripHeight
+            radius: width / 2; color: "#ffffff"; border.color: window.accent
             Text { anchors.centerIn: parent; text: "↔"; color: window.accent }
         }
     }
@@ -221,6 +224,19 @@ ApplicationWindow {
         displayText: "Arms: " + currentText
         onActivated: studio.setArmModel(currentValue)
         SoftTip { text: "Arm width for this skin · Slim is 3 pixels, Regular is 4"; visible: parent.hovered }
+    }
+    component BodyShadingPicker: SoftCombo {
+        Accessible.name: "Body shading"
+        readonly property var bases: studio.shadingBases.filter(item => item.key !== studio.selectedSkinKey)
+        readonly property var keys: ["", ...bases.map(item => item.key)]
+        enabled: studio.hasSkins
+        model: ["Original shading", ...bases.map(item => item.name)]
+        currentIndex: Math.max(0, keys.indexOf(studio.styleOptions.shadingBase))
+        onActivated: studio.useShadingBase(keys[currentIndex])
+        SoftTip {
+            text: "Make another skin available as a shading base in the wardrobe to use it here."
+            visible: !parent.bases.length && parent.hovered
+        }
     }
     component ColorSlider: Slider {
         id: control
@@ -362,6 +378,12 @@ ApplicationWindow {
         readonly property string applyLabel: ({"hair":"Recolor hair", "skin":"Apply skin tone", "outfit":"Recolor outfit", "accessory":"Recolor accessories"})[material] || ""
         spacing: 5
 
+        Caption { visible: tint.skinTone; text: "Body shading" }
+        BodyShadingPicker {
+            objectName: "inspectorBodyShadingBase"
+            visible: tint.skinTone
+            Layout.fillWidth: true
+        }
         Toggle {
             text: tint.applyLabel
             checked: tint.hasTarget && (studio.styleOptions[tint.enabledKey] || false)
@@ -524,6 +546,12 @@ ApplicationWindow {
             function navigate(step) {
                 if (!use3D || !fixViewport.queueAction("navigate", step)) studio.navigatePixels(step)
             }
+            function setPaintMode(painting) {
+                if (studio.texturePainting === painting) return
+                editor.tool = "paint"
+                editor.matchNotice = ""
+                studio.setTexturePainting(painting)
+            }
             function finishMatch(count) {
                 if (count < 0) return
                 matchNotice = "Marked " + count + (count === 1 ? " matching pixel as " : " matching pixels as ")
@@ -536,12 +564,29 @@ ApplicationWindow {
                 Layout.rightMargin: 28
                 LabelText {
                     objectName: "pixelWorkspaceTitle"
-                    text: studio.samplingColor ? "Pick " + studio.samplingTarget : "Edit Color Areas"
+                    visible: studio.samplingColor
+                    text: "Pick " + studio.samplingTarget
                     font.bold: true
                 }
+                Row {
+                    visible: !studio.samplingColor
+                    spacing: 2
+                    Pill {
+                        objectName: "colorAreasMode"
+                        text: "Color Areas"
+                        active: !studio.texturePainting
+                        onClicked: editor.setPaintMode(false)
+                    }
+                    Pill {
+                        objectName: "paintSkinMode"
+                        text: "Paint Skin"
+                        active: studio.texturePainting
+                        onClicked: editor.setPaintMode(true)
+                    }
+                }
                 Item { Layout.fillWidth: true }
-                Caption { text: studio.selectedName; Layout.maximumWidth: 250; elide: Text.ElideRight }
-                Caption { visible: !studio.samplingColor; text: studio.correctionCount + " corrected" }
+                Caption { text: studio.selectedName; Layout.minimumWidth: 0; Layout.maximumWidth: 250; elide: Text.ElideRight }
+                Caption { visible: !studio.samplingColor && !studio.texturePainting; text: studio.correctionCount + " corrected" }
                 Pill {
                     visible: studio.samplingTarget === "hair color" || studio.samplingTarget === "skin tone"
                     text: "Use detected " + studio.samplingTarget
@@ -567,17 +612,6 @@ ApplicationWindow {
                     text: "Compare"; active: editor.compare
                     onClicked: { studio.endPixelStroke(); editor.compare = !editor.compare }
                     SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
-                }
-                Pill {
-                    objectName: "paintSkinMode"
-                    visible: !studio.samplingColor
-                    text: studio.texturePainting ? "Color Areas" : "Paint Skin"
-                    active: studio.texturePainting
-                    onClicked: {
-                        editor.tool = "paint"
-                        editor.matchNotice = ""
-                        studio.setTexturePainting(!studio.texturePainting)
-                    }
                 }
                 Pill {
                     objectName: "pixelZoomOut"; text: "−"; horizontalPadding: 8
@@ -721,19 +755,10 @@ ApplicationWindow {
             }
             RowLayout {
                 visible: !studio.samplingColor && !studio.texturePainting
-                Caption { text: "BODY SHADING" }
-                SoftCombo {
+                Caption { text: "Body shading" }
+                BodyShadingPicker {
                     objectName: "bodyShadingBase"
                     Layout.preferredWidth: 215
-                    property var bases: studio.shadingBases.filter(item => item.key !== studio.selectedSkinKey)
-                    property var keys: ["", ...bases.map(item => item.key)]
-                    model: ["Original shading", ...bases.map(item => item.name)]
-                    currentIndex: Math.max(0, keys.indexOf(studio.styleOptions.shadingBase))
-                    onActivated: studio.useShadingBase(keys[currentIndex])
-                }
-                Caption {
-                    visible: !studio.shadingBases.length
-                    text: "Mark a skin as a shading base in the wardrobe to use it here."
                 }
             }
             RowLayout {
@@ -1118,6 +1143,8 @@ ApplicationWindow {
                 visible: studio.editorMode === ""
                 enabled: visible
                 Column {
+                    id: stageIdentity
+                    z: 2
                     x: 24; y: 21; spacing: 5
                     width: openPixelsButton.visible ? Math.max(0, openPixelsButton.x - x - 12) : stage.width - 120
                     Caption { text: window.viewMode === "Compare" ? "COMPARE · ORIGINAL LEFT / STYLED RIGHT" : window.viewMode.toUpperCase() + " PREVIEW"; color: window.accent; width: parent.width; elide: Text.ElideRight }
@@ -1127,6 +1154,19 @@ ApplicationWindow {
                         width: parent.width; elide: Text.ElideRight
                         HoverHandler { id: stageNameHover }
                         SoftTip { text: stageName.text; visible: stageName.truncated && stageNameHover.hovered }
+                    }
+                    Pill {
+                        objectName: "markShadingBase"
+                        visible: studio.hasSkins && !studio.reviewMode
+                        active: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
+                        text: active ? "✓ Available as a shading base" : "Make available as a shading base"
+                        padding: 5; horizontalPadding: 8
+                        onClicked: studio.toggleShadingBase()
+                        SoftTip {
+                            text: parent.active ? "Remove this skin from the Body shading picker"
+                                                : "Offer this skin’s highlights and shadows in the Body shading picker"
+                            visible: parent.hovered
+                        }
                     }
                 }
                 Rectangle {
@@ -1138,14 +1178,15 @@ ApplicationWindow {
                 }
                 Item {
                     id: previewFrame
-                    property real zoom: 1
+                    readonly property real defaultZoom: 1.16
+                    property real zoom: defaultZoom
                     z: 1
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: window.height < 760 ? 58 : 76
+                    y: 49
                     width: parent.width - 64
-                    height: parent.height - (window.height < 760 ? 117 : 140)
-                    scale: zoom
-                    transformOrigin: Item.Bottom
+                    height: parent.height - y - 49
+                    clip: true
+                    onZoomChanged: if (gpuPreview.ready) gpuPreview.control("previewZoom", zoom)
                     ViewportHost {
                         id: gpuPreview
                         objectName: "gpuPreview"
@@ -1154,12 +1195,16 @@ ApplicationWindow {
                         idleAnimation: studio.editorMode === "" && window.visible
                         previewMode: window.viewMode
                         comparePosition: window.comparePosition
-                        onReadyChanged: studio.useViewportPreview(ready)
+                        onReadyChanged: {
+                            if (ready) control("previewZoom", previewFrame.zoom)
+                            studio.useViewportPreview(ready)
+                        }
                     }
                     Image {
                         id: stageImage; objectName: "stageImage"
                         anchors.fill: parent
                         visible: !gpuPreview.ready
+                        scale: previewFrame.zoom
                         source: studio.hasSkins ? (window.viewMode === "Original" ? studio.originalSource : studio.stageSource) : ""
                         cache: false; smooth: false; mipmap: false; fillMode: Image.PreserveAspectFit
                     }
@@ -1168,12 +1213,14 @@ ApplicationWindow {
                         width: parent.width * window.comparePosition; height: parent.height; clip: true
                         Image {
                             width: previewFrame.width; height: previewFrame.height
+                            scale: previewFrame.zoom
                             source: studio.hasSkins ? studio.originalSource : ""
                             cache: false; smooth: false; mipmap: false; fillMode: Image.PreserveAspectFit
                         }
                     }
                     CompareDivider {
                         objectName: "compareHandle"
+                        gripWidth: 28; gripHeight: 42
                         visible: window.viewMode === "Compare"
                         fraction: window.comparePosition
                         onMoved: function(position) { window.comparePosition = position }
@@ -1201,20 +1248,21 @@ ApplicationWindow {
                     }
                     onReleased: gpuPreview.orbit("finish", 0, 0)
                     onCanceled: gpuPreview.orbit("finish", 0, 0)
-                    onDoubleClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = 1 }
+                    onDoubleClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = previewFrame.defaultZoom }
                     onWheel: function(wheel) {
-                        previewFrame.zoom = Math.max(.65, Math.min(1.45, previewFrame.zoom + wheel.angleDelta.y / 1200))
+                        previewFrame.zoom = Math.max(.65, Math.min(1.9, previewFrame.zoom + wheel.angleDelta.y / 1200))
                     }
                 }
                 Caption {
                     id: hint; text: "Drag to turn · Scroll to zoom"
-                    anchors.left: parent.left; anchors.leftMargin: 24; anchors.top: parent.top; anchors.topMargin: 78
+                    anchors.left: stageIdentity.left; anchors.top: stageIdentity.bottom; anchors.topMargin: 6
+                    z: 2
                     Timer { interval: 6500; running: true; onTriggered: hint.visible = false }
                 }
                 Pill {
                     text: "Reset view"
                     anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 16
-                    onClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = 1 }
+                    onClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = previewFrame.defaultZoom }
                 }
                 Pill {
                     id: openPixelsButton
@@ -1426,6 +1474,7 @@ ApplicationWindow {
                     contentWidth: filterRow.implicitWidth; contentHeight: height
                     clip: true; flickableDirection: Flickable.HorizontalFlick
                     boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
                     RowLayout {
                     id: filterRow
                     spacing: 4
@@ -1453,6 +1502,7 @@ ApplicationWindow {
                             }
                             Pill {
                                 id: assignMode
+                                objectName: "wardrobeAssignMode"
                                 text: "Assign"; width: 68
                                 active: window.assigningCategories
                                 background: Rectangle {
@@ -1481,6 +1531,7 @@ ApplicationWindow {
                         delegate: Pill {
                             id: filterButton
                             required property string modelData
+                            objectName: tagKey ? "wardrobeCategory-" + tagKey : ""
                             text: tagKey ? studio.categories.find(item => item.key === tagKey)?.name || "" : modelData
                             horizontalPadding: window.width < 1150 ? 7 : 11
                             padding: 6
@@ -1501,6 +1552,14 @@ ApplicationWindow {
                         }
                     }
                     }
+                    }
+                    Pill { text: "+ Category"; onClicked: categoryDialog.showEditor("", "") }
+                    Pill {
+                        text: "Rename…"
+                        visible: window.assigningCategories && !studio.reviewMode
+                        enabled: !!window.assignmentTag && window.assignmentTag !== "other"
+                        onClicked: categoryDialog.showEditor(window.assignmentTag,
+                            studio.categories.find(item => item.key === window.assignmentTag)?.name || "")
                     }
                 }
                 RowLayout {
@@ -1531,32 +1590,16 @@ ApplicationWindow {
                         onClicked: { window.sortSkin("unsorted"); carousel.forceActiveFocus() }
                         SoftTip { text: "Clear this decision"; visible: parent.hovered }
                     }
-                    Rectangle { width: 1; height: 24; color: window.line; Layout.leftMargin: 11; Layout.rightMargin: 8 }
+                    Rectangle {
+                        visible: window.assigningCategories && !studio.reviewMode
+                        width: 1; height: 24; color: window.line
+                        Layout.leftMargin: 11; Layout.rightMargin: 8
+                    }
                     Caption {
                         visible: window.assigningCategories && !studio.reviewMode
                         text: window.assignmentTag
-                              ? "CLICK SKINS TO ASSIGN " + (studio.categories.find(item => item.key === window.assignmentTag)?.name || "").toUpperCase()
-                              : "CHOOSE A CATEGORY TO ASSIGN"
-                    }
-                    Pill { text: "+ Category"; onClicked: categoryDialog.showEditor("", "") }
-                    Pill {
-                        objectName: "markShadingBase"
-                        visible: !studio.reviewMode
-                        enabled: studio.hasSkins
-                        active: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
-                        text: active ? "✓ Shading base" : "Mark as shading base"
-                        onClicked: studio.toggleShadingBase()
-                        SoftTip {
-                            text: "Use this skin’s body highlights and shadows as a template."
-                            visible: parent.hovered
-                        }
-                    }
-                    Pill {
-                        text: "Rename…"
-                        visible: window.assigningCategories && !studio.reviewMode
-                        enabled: !!window.assignmentTag && window.assignmentTag !== "other"
-                        onClicked: categoryDialog.showEditor(window.assignmentTag,
-                            studio.categories.find(item => item.key === window.assignmentTag)?.name || "")
+                              ? "Click skins to assign " + (studio.categories.find(item => item.key === window.assignmentTag)?.name || "")
+                              : "Choose a category to assign"
                     }
                     Dialog {
                         id: categoryDialog

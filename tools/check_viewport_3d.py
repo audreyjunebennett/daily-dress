@@ -61,6 +61,7 @@ def main():
         try:
             live = look_up("gpuPreview")
             wait_for(lambda: live.property("ready"), f"3D preview never rendered: {warnings}")
+            wait_for(lambda: live.property("viewZoom") > 1, "Preview did not start zoomed in")
             assert window.property("viewMode") == "Compare", "Studio should start in Compare"
             assert not look_up("stageImage").property("visible"), "Software fallback is still showing"
             bridge.setColor("hairColor", "#A962D5")
@@ -75,12 +76,12 @@ def main():
                 return shot.pixelColor(round(point.x() * dpr), round(point.y() * dpr))
             halves = [(shade_at(int(live.width() / 2) - 10, y),
                        shade_at(int(live.width() / 2) + 10, y))
-                      for y in range(int(live.height() * .06), int(live.height() * .17))]
+                      for y in range(int(live.height() * .06), int(live.height() * .30))]
             assert any(left.red() > left.blue() + 20 and right.blue() > right.red() + 20
                        for left, right in halves), "Compare did not show original brown and tinted purple on opposite halves"
             snapshot(window, "viewport-compare.png")
             wipe = look_up("compareHandle")
-            start = wipe.mapToScene(QPoint(12, 30)).toPoint()
+            start = wipe.mapToScene(QPoint(round(wipe.width() / 2), round(wipe.height() / 2))).toPoint()
             QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, start)
             QTest.mouseMove(window, start + QPoint(55, 0), 25)
             QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, start + QPoint(55, 0))
@@ -91,7 +92,11 @@ def main():
             assert editor_button.property("text") == "Edit Color Areas"
             click(window, editor_button)
             QTest.qWait(50)
-            assert look_up("pixelWorkspaceTitle").property("text") == "Edit Color Areas"
+            assert look_up("colorAreasMode").property("active")
+            click(window, look_up("paintSkinMode"))
+            assert bridge.texturePainting and look_up("paintSkinMode").property("active")
+            click(window, look_up("colorAreasMode"))
+            assert not bridge.texturePainting and look_up("colorAreasMode").property("active")
             fix = look_up("fixViewport")
             wait_for(lambda: fix.property("ready"), f"Default 3D editor never rendered: {warnings}")
             rect = look_up("editWebViewport")

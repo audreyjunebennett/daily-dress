@@ -401,6 +401,11 @@ function start(host) {
     // of relying on Chromium focus or native pointer capture inside QML.
     window.ddViewportInput = ([action, x, y, button]) => {
         if (!host.editable) {
+            if (action === "previewZoom") {
+                setZoom(button);
+                schedule();
+                return;
+            }
             if (action === "resetView") {
                 orbitPoint = null;
                 pose(host.yaw);
