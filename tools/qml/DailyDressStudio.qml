@@ -537,6 +537,7 @@ ApplicationWindow {
             property bool showGuides: true
             property var hiddenParts: []
             property string matchNotice: ""
+            property bool showRecentPaintColors: false
             readonly property bool use3D: studio.viewportAvailable && !studio.samplingColor && !showTexture && !viewportFailed
             property var materialNames: ["Hair", "Skin", "Eyes", "Outfit", "Accessories", "Ignore"]
             property var materialKeys: ["hair", "skin", "eyes", "outfit", "accessory", "ignore"]
@@ -706,8 +707,41 @@ ApplicationWindow {
                 Pill {
                     objectName: "texturePaintColor"
                     visible: studio.texturePainting
-                    text: "Paint color " + studio.textureColor
+                    text: studio.textureColor
+                    Accessible.name: "Paint color " + text
                     onClicked: studio.chooseTextureColor()
+                    contentItem: Row {
+                        spacing: 7
+                        Rectangle {
+                            width: 18; height: 18; radius: 5
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: studio.textureColor
+                            border.color: "#30000000"
+                        }
+                        LabelText { text: studio.textureColor; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    SoftTip { text: "Choose paint color"; visible: parent.hovered }
+                }
+                Pill {
+                    objectName: "textureEyedropper"
+                    visible: studio.texturePainting
+                    text: "Eyedropper"
+                    active: editor.tool === "sample"
+                    horizontalPadding: 8
+                    contentItem: Row {
+                        spacing: 5
+                        Image {
+                            source: "icons/eyedropper.svg"
+                            width: 16; height: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        LabelText { text: "Eyedropper"; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    onClicked: {
+                        studio.endPixelStroke()
+                        editor.tool = active ? "paint" : "sample"
+                    }
+                    SoftTip { text: "Pick a paint color from a pixel"; visible: parent.hovered }
                 }
                 Pill {
                     objectName: "savePaintedSkin"
@@ -816,6 +850,45 @@ ApplicationWindow {
                 }
             }
             RowLayout {
+                visible: studio.texturePainting
+                spacing: 5
+                Pill {
+                    objectName: "textureSkinPalette"
+                    text: "Skin"
+                    active: !editor.showRecentPaintColors
+                    padding: 5; horizontalPadding: 8
+                    onClicked: editor.showRecentPaintColors = false
+                }
+                Pill {
+                    objectName: "textureRecentPalette"
+                    text: "Recent"
+                    active: editor.showRecentPaintColors
+                    padding: 5; horizontalPadding: 8
+                    onClicked: editor.showRecentPaintColors = true
+                }
+                Repeater {
+                    model: editor.showRecentPaintColors ? studio.textureRecentColors : studio.textureSkinColors
+                    delegate: ToolButton {
+                        required property string modelData
+                        objectName: "textureSwatch-" + modelData
+                        implicitWidth: 24; implicitHeight: 24
+                        Accessible.name: "Paint with " + modelData
+                        onClicked: {
+                            studio.setTextureColor(modelData)
+                            editor.tool = "paint"
+                        }
+                        background: Rectangle {
+                            radius: 6
+                            color: parent.modelData
+                            border.color: parent.visualFocus || studio.textureColor === parent.modelData
+                                          ? window.accent : "#30000000"
+                            border.width: parent.visualFocus || studio.textureColor === parent.modelData ? 2 : 1
+                        }
+                        SoftTip { text: parent.modelData; visible: parent.hovered }
+                    }
+                }
+            }
+            RowLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 PixelNeighbor {
                     visible: !studio.samplingColor
@@ -845,10 +918,13 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     source: studio.editorSource
                     atlasGuides: editor.showGuides && !studio.samplingColor ? studio.atlasGuides : []
-                    matchTool: editor.tool === "match"
+                    matchTool: editor.tool === "match" || editor.tool === "sample"
                     panTool: editor.tool === "pan"; selectTool: editor.tool === "select"
                     onPaintCell: function(x, y, restore) {
-                        if (matchTool && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
+                        if (editor.tool === "sample" && !restore)
+                            studio.sampleTextureColor(x, y, false)
+                        else if (editor.tool === "match" && !restore)
+                            editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
                         else studio.paintPixel(x, y, editor.material, restore)
                     }
                     onStrokeEnded: studio.endPixelStroke()
@@ -872,13 +948,15 @@ ApplicationWindow {
                         requested: !studio.samplingColor && !editor.viewportFailed
                         editing: true
                         painting: !editor.modalOpen
-                        matchingColor: editor.tool === "match"
+                        matchingColor: editor.tool === "match" || editor.tool === "sample"
                         previewMode: editor.compare ? "Compare" : "Styled"
                         comparePosition: editor.comparePosition
                         material: editor.material
                         layerMode: editor.layerMode
                         hiddenParts: editor.hiddenParts.join(",")
-                        onColorMatched: function(count) { editor.finishMatch(count) }
+                        onColorMatched: function(count) {
+                            if (!studio.texturePainting) editor.finishMatch(count)
+                        }
                         onReviewed: function(count, approved, allAngles) {
                             if (count < 0) return
                             editor.matchNotice = (approved ? "Approved " : "Unapproved ") + count + (allAngles ? " " : " visible ") + editor.material + " pixels" + (allAngles ? " from all angles." : ".")
@@ -981,6 +1059,7 @@ ApplicationWindow {
             }
             Caption {
                 text: studio.editorError || (studio.samplingColor ? "Click a visible pixel to set the " + studio.samplingTarget + "."
+                       : studio.texturePainting && editor.tool === "sample" ? "Click a pixel to sample its color · Click Eyedropper again to paint"
                        : studio.texturePainting ? "Left-drag paints · Right-click restores the original color · Save As keeps your edits"
                        : editor.matchNotice ? editor.matchNotice
                        : editor.tool === "match" ? "Pick a pixel to mark every exact match on this skin as "

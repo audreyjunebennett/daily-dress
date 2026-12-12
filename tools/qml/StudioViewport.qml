@@ -106,8 +106,12 @@ WebEngineView {
             if (surface.editing && surface.painting && surface.ready)
                 studio.paintViewportCells(token, cells, surface.material, restore)
         }
-        function matchColor(token, x, y) {
-            if (surface.matchingColor && surface.painting && surface.ready && studio.acceptsViewportEdits(token))
+        function matchColor(token, x, y, original) {
+            if (!surface.matchingColor || !surface.painting || !surface.ready || !studio.acceptsViewportEdits(token))
+                return
+            if (studio.texturePainting)
+                surface.colorMatched(studio.sampleTextureColor(x, y, original) ? 0 : -1)
+            else
                 surface.colorMatched(studio.matchPixelColor(x, y, surface.material))
         }
         function review(token, cells, approve, allAngles) {

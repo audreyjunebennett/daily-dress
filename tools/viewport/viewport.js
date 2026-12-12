@@ -296,7 +296,7 @@ function start(host) {
             const y = Math.min(v + h - 1, Math.max(v, Math.floor((1 - hit.uv.y) * SIZE)));
             const i = (y * SIZE + x) * 4 + 3;
             if (sourcePixels[i] >= ALPHA && shownPixels[i] >= ALPHA)
-                return {x, y, face, mesh: hit.object};
+                return {x, y, face, mesh: hit.object, original: shownPixels === sourcePixels};
         }
         return null;
     }
@@ -446,7 +446,7 @@ function start(host) {
         if (action === "match") {
             endStroke();
             const hit = pick(x, y);
-            if (hit && host.canPaint) host.matchColor(packet.token, hit.x, hit.y);
+            if (hit && host.canPaint) host.matchColor(packet.token, hit.x, hit.y, hit.original);
             setHover(x, y);
         } else if (action === "press" || action === "pan") {
             endStroke();

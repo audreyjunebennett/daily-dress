@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 from functools import lru_cache
 import colorsys
+from collections import Counter
 import hashlib
 from datetime import datetime, timezone
 import json
@@ -229,6 +230,8 @@ class StudioBridge(QObject):
         self._texture_stroke = None
         self._texture_painting = False
         self._texture_color = "#E9A7C8"
+        self._texture_recent_colors = [self._texture_color]
+        self._texture_skin_colors = []
         self._stroke_before = self._stroke_last = None
         self._material_cache = None
         self._eye_cache = None
@@ -1146,6 +1149,11 @@ class StudioBridge(QObject):
         self._editor_corrections = {}
         try:
             self._editor_texture, self._editor_auto = self._get_materials(skin)
+            counts = Counter()
+            for count, (r, g, b, alpha) in self._editor_texture.getcolors(4096):
+                if alpha >= 48:
+                    counts[(r, g, b)] += count
+            self._texture_skin_colors = ["#%02X%02X%02X" % rgb for rgb, _ in counts.most_common(8)]
             self._editor_corrections = self.picker.get_corrections(skin.relative)
             self._redraw_pixels()
         except (OSError, ValueError) as error:
@@ -1165,6 +1173,40 @@ class StudioBridge(QObject):
     def textureColor(self):
         return self._texture_color
 
+    @Property("QStringList", notify=editorChanged)
+    def textureSkinColors(self):
+        return self._texture_skin_colors if self._editor_texture is not None else []
+
+    @Property("QStringList", notify=editorChanged)
+    def textureRecentColors(self):
+        return self._texture_recent_colors
+
+    @Slot(str)
+    def setTextureColor(self, value):
+        color = QColor(value)
+        if not self.texturePainting or not color.isValid():
+            return
+        self.endPixelStroke()
+        value = color.name().upper()
+        self._texture_color = value
+        self._texture_recent_colors = [
+            value, *(entry for entry in self._texture_recent_colors if entry != value)
+        ][:8]
+        self.editorChanged.emit()
+
+    @Slot(int, int, bool, result=bool)
+    def sampleTextureColor(self, x, y, original):
+        if not self.texturePainting or not (0 <= x < 64 and 0 <= y < 64):
+            return False
+        texture = self._editor_texture if original else self._texture_drafts.get(
+            (self.source, self._editor_relative), self._editor_texture
+        )
+        r, g, b, alpha = texture.getpixel((x, y))
+        if alpha < 48:
+            return False
+        self.setTextureColor("#%02X%02X%02X" % (r, g, b))
+        return True
+
     @Slot(bool)
     def setTexturePainting(self, enabled):
         self.endPixelStroke()
@@ -1179,8 +1221,7 @@ class StudioBridge(QObject):
     def chooseTextureColor(self):
         color = QColorDialog.getColor(QColor(self._texture_color), None, "Choose paint color")
         if color.isValid():
-            self._texture_color = color.name()
-            self.editorChanged.emit()
+            self.setTextureColor(color.name())
 
     @Slot()
     def revertTextureDraft(self):

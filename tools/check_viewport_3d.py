@@ -96,10 +96,44 @@ def main():
             assert look_up("colorAreasMode").property("active")
             click(window, look_up("paintSkinMode"))
             assert bridge.texturePainting and look_up("paintSkinMode").property("active")
+            fix = look_up("fixViewport")
+            wait_for(lambda: fix.property("ready") and not bridge.previewBusy, "Paint Skin preview did not load")
+            rect = look_up("editWebViewport")
+            click(window, look_up("textureEyedropper"))
+            point = rect.mapToScene(QPoint(int(rect.width() / 2) - 14, int(rect.height() * .2))).toPoint()
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+            wait_for(lambda: bridge.textureColor != "#E9A7C8", "3D eyedropper did not pick a color")
+            sampled = bridge.textureColor
+            assert not bridge.hasTextureDraft, "Eyedropper must not paint"
+            click(window, look_up("textureRecentPalette"))
+            assert visible_item(window, "textureSwatch-" + sampled)
+            snapshot(window, "paint-skin-recent.png")
+            click(window, look_up("textureSkinPalette"))
+            swatch = next(color for color in bridge.textureSkinColors if color != sampled)
+            click(window, visible_item(window, "textureSwatch-" + swatch))
+            assert bridge.textureColor == swatch and not look_up("textureEyedropper").property("active")
+            snapshot(window, "paint-skin-palette.png")
+
+            click(window, look_up("fixPixels3D"))
+            texture = look_up("pixelTexture")
+            point = texture.mapToScene(QPoint(int(8.5 * texture.width() / 64),
+                                              int(10.5 * texture.height() / 64))).toPoint()
+            bridge.setTextureColor("#A968C2")
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+            assert bridge.hasTextureDraft, "Test pixel did not paint in 2D"
+            bridge.setTextureColor("#6599A7")
+            click(window, look_up("textureEyedropper"))
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+            assert bridge.textureColor == "#A968C2", "2D eyedropper did not pick the draft color"
+            bridge.revertTextureDraft()
+            click(window, look_up("fixPixels3D"))
             click(window, look_up("colorAreasMode"))
             assert not bridge.texturePainting and look_up("colorAreasMode").property("active")
             fix = look_up("fixViewport")
-            wait_for(lambda: fix.property("ready"), f"Default 3D editor never rendered: {warnings}")
+            wait_for(lambda: fix.property("ready") and bool(bridge.viewportPacket)
+                     and bridge.acceptsViewportEdits(json.loads(bridge.viewportPacket)["token"]),
+                     f"Default 3D editor never rendered: {warnings}")
+            QTest.qWait(200)
             rect = look_up("editWebViewport")
             texture = look_up("pixelCanvas")
             assert not texture.property("visible"), "Texture should be hidden by default"

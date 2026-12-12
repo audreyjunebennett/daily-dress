@@ -9,6 +9,9 @@ The color area editor's visibility controls and labeled texture guides follow th
 in Blockygotchi's [Layers panel](https://github.com/lynnvfrank/minecraft-character-editor/blob/main/src/creator/skinLayersPanel.ts)
 and [skin layout reference](https://github.com/lynnvfrank/minecraft-character-editor/blob/main/docs/SKIN-LAYOUT.md).
 
+Paint Skin’s Skin and Recent palettes are inspired by Blockygotchi’s
+[Skin and History swatches](https://github.com/lynnvfrank/minecraft-character-editor/blob/main/src/creator/swatches.ts).
+
 Daily Dress uses Three.js (MIT) and its OrbitControls. The player geometry is built from
 the same standard skin face layout used by Daily Dress's software preview.
 
