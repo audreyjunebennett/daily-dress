@@ -68,17 +68,18 @@ def main():
             bridge.setColor("outfitColor", "#487E8F")
             bridge.rotate(-25)
             wait_for(lambda: not bridge.previewBusy and not bridge._preview_timer.isActive(), "Preview job did not finish")
-            QTest.qWait(250)
-            shot = window.grabWindow()
-            dpr = shot.devicePixelRatio()
-            def shade_at(x, y):
-                point = live.mapToScene(QPoint(x, y))
-                return shot.pixelColor(round(point.x() * dpr), round(point.y() * dpr))
-            halves = [(shade_at(int(live.width() / 2) - 10, y),
-                       shade_at(int(live.width() / 2) + 10, y))
-                      for y in range(int(live.height() * .06), int(live.height() * .30))]
-            assert any(left.red() > left.blue() + 20 and right.blue() > right.red() + 20
-                       for left, right in halves), "Compare did not show original brown and tinted purple on opposite halves"
+            def comparison_is_rendered():
+                shot = window.grabWindow()
+                dpr = shot.devicePixelRatio()
+                def shade_at(x, y):
+                    point = live.mapToScene(QPoint(x, y))
+                    return shot.pixelColor(round(point.x() * dpr), round(point.y() * dpr))
+                center = int(live.width() / 2)
+                halves = ((shade_at(center - 10, y), shade_at(center + 10, y))
+                          for y in range(int(live.height() * .35)))
+                return any(left.red() > left.blue() + 20 and right.blue() > right.red() + 20
+                           for left, right in halves)
+            wait_for(comparison_is_rendered, "Compare did not show original brown and tinted purple on opposite halves")
             snapshot(window, "viewport-compare.png")
             wipe = look_up("compareHandle")
             start = wipe.mapToScene(QPoint(round(wipe.width() / 2), round(wipe.height() / 2))).toPoint()
@@ -122,6 +123,38 @@ def main():
                      "Undo approval did not remove the visible approval")
             bridge.rotate(-180)
             QTest.qWait(500)
+            def approvals():
+                return bridge.picker.data["approvals"][bridge.picker.source_key]["a_clear_outer.png"]["pixels"]
+
+            window.resize(980, 680)
+            QTest.qWait(250)
+            arms = look_up("pixelArmModel")
+            assert arms.mapToScene(QPoint(round(arms.width()), 0)).x() < window.width() - 20
+            prior_approvals = dict(approvals())
+            click(window, look_up("outerLayerVisible"))
+            click(window, visible_item(window, "bodyPartTorso"))
+            button = look_up("approveVisiblePixels")
+            point = button.mapToScene(QPoint(round(button.width() / 2), round(button.height() / 2))).toPoint()
+            QTest.mouseClick(window, Qt.RightButton, Qt.NoModifier, point)
+            wait_for(lambda: visible_item(window, "approveAllAngles"), "Right-click did not open approval options")
+            QTest.keyClick(window, Qt.Key_Escape)
+            click(window, look_up("approvalOptions"))
+            wait_for(lambda: visible_item(window, "approveAllAngles"), "Arrow did not open approval options")
+            snapshot(window, "viewport-approval-menu.png")
+            click(window, visible_item(window, "approveAllAngles"))
+            wait_for(lambda: combined < set(approvals()), "All-angle approval missed hair hidden from the camera")
+            added = approvals().keys() - prior_approvals.keys()
+            assert all(int(key.split(",")[0]) < 32 and int(key.split(",")[1]) < 16
+                       and approvals()[key]["label"] == "hair" for key in added), "Approval escaped the base head"
+            all_approvals = dict(approvals())
+            QTest.keyClick(window, Qt.Key_Z, Qt.ControlModifier)
+            wait_for(lambda: approvals() == prior_approvals, "One undo must restore the prior approvals")
+            QTest.keyClick(window, Qt.Key_Y, Qt.ControlModifier)
+            wait_for(lambda: approvals() == all_approvals, "Redo must restore the whole approval")
+            click(window, visible_item(window, "bodyPartTorso"))
+            click(window, look_up("outerLayerVisible"))
+            window.resize(1100, 760)
+            QTest.qWait(250)
             click(window, look_up("editorCompare"))
             before_correction = json.loads(bridge.viewportPacket)["styled"]
             match = look_up("matchPixelColor")

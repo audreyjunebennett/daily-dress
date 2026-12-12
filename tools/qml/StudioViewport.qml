@@ -14,7 +14,7 @@ WebEngineView {
     property string hiddenParts: ""
     property bool matchingColor: false
     signal colorMatched(int count)
-    signal reviewed(int count, bool approved)
+    signal reviewed(int count, bool approved, bool allAngles)
     property bool ready: false
     property bool failed: false
     property point hit: Qt.point(-1, -1)
@@ -110,9 +110,9 @@ WebEngineView {
             if (surface.matchingColor && surface.painting && surface.ready && studio.acceptsViewportEdits(token))
                 surface.colorMatched(studio.matchPixelColor(x, y, surface.material))
         }
-        function review(token, cells, approve) {
+        function review(token, cells, approve, allAngles) {
             if (surface.editing && surface.painting && surface.ready && studio.acceptsViewportEdits(token))
-                surface.reviewed(studio.reviewViewportCells(token, cells, surface.material, approve), approve)
+                surface.reviewed(studio.reviewViewportCells(token, cells, surface.material, approve), approve, allAngles)
         }
         function finish(token) {
             if (surface.editing) studio.endViewportStroke(token)

@@ -639,7 +639,7 @@ ApplicationWindow {
                     delegate: Pill {
                         required property int index
                         required property string modelData
-                        text: modelData; horizontalPadding: 8; padding: 6
+                        text: modelData; horizontalPadding: window.width < 1050 ? 4 : 8; padding: 6
                         active: editor.material === editor.materialKeys[index]
                         onClicked: {
                             editor.material = editor.materialKeys[index]
@@ -730,13 +730,40 @@ ApplicationWindow {
                     onToggled: studio.setMirrorPixels(checked)
                     SoftTip { text: "Mirror brush edits across the character"; visible: parent.hovered }
                 }
-                Pill {
-                    objectName: "approveVisiblePixels"
+                Row {
                     visible: editor.use3D && !studio.texturePainting
                     enabled: fixViewport.ready
-                    text: "Looks good!"
-                    onClicked: fixViewport.queueAction("approve", 0)
-                    SoftTip { text: "Approve visible " + editor.material + " pixels from this angle"; visible: parent.hovered }
+                    readonly property string materialName: editor.materialNames[editor.materialKeys.indexOf(editor.material)].toLowerCase()
+                    Pill {
+                        objectName: "approveVisiblePixels"
+                        text: "Looks good!"
+                        onClicked: fixViewport.queueAction("approve", 0)
+                        SoftTip { text: "Approve visible " + editor.material + " pixels from this angle"; visible: parent.hovered }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: approvalMenu.open()
+                        }
+                    }
+                    Pill {
+                        id: approvalOptions
+                        objectName: "approvalOptions"
+                        text: "▾"
+                        horizontalPadding: 7
+                        Accessible.name: "Approval options"
+                        onClicked: approvalMenu.open()
+                        Menu {
+                            id: approvalMenu
+                            x: approvalOptions.width - width
+                            y: approvalOptions.height
+                            implicitWidth: approveAllOption.implicitContentWidth + 36
+                            MenuItem {
+                                id: approveAllOption
+                                objectName: "approveAllAngles"
+                                text: "Approve " + approvalOptions.parent.materialName + " from all angles"
+                                onTriggered: fixViewport.queueAction("approveAll", 0)
+                            }
+                        }
+                    }
                 }
                 Pill {
                     objectName: "unapproveVisiblePixels"
@@ -825,9 +852,9 @@ ApplicationWindow {
                         layerMode: editor.layerMode
                         hiddenParts: editor.hiddenParts.join(",")
                         onColorMatched: function(count) { editor.finishMatch(count) }
-                        onReviewed: function(count, approved) {
+                        onReviewed: function(count, approved, allAngles) {
                             if (count < 0) return
-                            editor.matchNotice = (approved ? "Approved " : "Unapproved ") + count + " visible " + editor.material + " pixels."
+                            editor.matchNotice = (approved ? "Approved " : "Unapproved ") + count + (allAngles ? " " : " visible ") + editor.material + " pixels" + (allAngles ? " from all angles." : ".")
                             matchNoticeTimer.restart()
                         }
                         onFailedChanged: if (failed) editor.viewportFailed = true

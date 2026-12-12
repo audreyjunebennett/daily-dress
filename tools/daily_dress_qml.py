@@ -999,6 +999,10 @@ class StudioBridge(QObject):
                 # The preview reads the open editor's copy when it queues a frame.
                 self._editor_corrections = dict(restored)
                 self._redraw_pixels()
+        elif kind == "approval":
+            identity, pixels = before if undo else after
+            if not self._save_approvals(relative, identity, pixels):
+                return
         elif kind == "armModel":
             if not self._save_arm_model(relative, before if undo else after):
                 return
@@ -1011,7 +1015,7 @@ class StudioBridge(QObject):
                 return
         stack.pop()
         other.append(action)
-        if kind == "armModel":
+        if kind in ("armModel", "approval"):
             self.historyChanged.emit()
             return
         preferred = relative if relative and not self._editor_mode else None
@@ -1446,25 +1450,39 @@ class StudioBridge(QObject):
         try:
             self.endPixelStroke()
             skin, identity, labels = self._approval_context()
-            saved = self.picker.approvals(skin.relative, identity)
-            saved = {k: v for k, v in saved.items() if isinstance(v, dict) and labels.get(k) == v.get("label")}
+            before = self.picker.approvals(skin.relative, identity)
+            saved = {k: v for k, v in before.items() if isinstance(v, dict) and labels.get(k) == v.get("label")}
             targets = {f"{int(cell) % 64},{int(cell) // 64}" for cell in cells
                        if type(cell) in (int, float) and 0 <= cell < 4096 and cell == int(cell)}
             targets = {key for key in targets if labels.get(key) == material}
             stamp = datetime.now(timezone.utc).isoformat()
             for key in targets:
                 if approve:
-                    saved[key] = {"label": material, "approved_at": stamp}
+                    saved.setdefault(key, {"label": material, "approved_at": stamp})
                 else:
                     saved.pop(key, None)
-            self.picker.set_approvals(skin.relative, identity, saved)
-            self._status = "Saved ✓"
-            self.statusChanged.emit()
+            if saved != before:
+                if not self._save_approvals(skin.relative, identity, saved):
+                    return -1
+                self._undo.append(("approval", skin.relative, (identity, before), (identity, saved)))
+                self._redo.clear()
+                self.historyChanged.emit()
             return len(targets)
         except (OSError, ValueError) as error:
             self._status = "Couldn’t save approval — " + str(error)
             self.statusChanged.emit()
             return -1
+    def _save_approvals(self, relative, identity, pixels):
+        try:
+            self.picker.set_approvals(relative, identity, pixels)
+        except OSError as error:
+            self._status = "Couldn’t save approval — " + str(error)
+            self.statusChanged.emit()
+            return False
+        self._status = "Saved ✓"
+        self.statusChanged.emit()
+        return True
+
     def _save_corrections(self, relative, corrections):
         previous = self.picker.source_data.get(relative)
         try:

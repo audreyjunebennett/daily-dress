@@ -13,7 +13,7 @@ Item {
     property string hiddenParts: ""
     property bool matchingColor: false
     signal colorMatched(int count)
-    signal reviewed(int count, bool approved)
+    signal reviewed(int count, bool approved, bool allAngles)
     readonly property bool ready: loader.item ? loader.item.ready : false
     readonly property bool failed: loader.status === Loader.Error || (loader.item ? loader.item.failed : false)
     readonly property point hit: loader.item ? loader.item.hit : Qt.point(-1, -1)
@@ -48,7 +48,7 @@ Item {
             item.hiddenParts = Qt.binding(function() { return host.hiddenParts })
             item.matchingColor = Qt.binding(function() { return host.matchingColor })
             item.colorMatched.connect(function(count) { host.colorMatched(count) })
-            item.reviewed.connect(function(count, approved) { host.reviewed(count, approved) })
+            item.reviewed.connect(function(count, approved, allAngles) { host.reviewed(count, approved, allAngles) })
         }
     }
 }

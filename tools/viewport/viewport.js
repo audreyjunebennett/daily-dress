@@ -368,7 +368,7 @@ function start(host) {
     }
     // A texel is reviewable only if its center projects on screen and the
     // existing transparent-aware ray picker hits that very texel first.
-    function reviewVisible(approve) {
+    function reviewPixels(approve, allAngles) {
         endStroke();
         if (!packet || !host.canPaint) return;
         const rect = canvas.getBoundingClientRect(), cells = new Set();
@@ -384,6 +384,10 @@ function start(host) {
                 const down = new THREE.Vector3().fromBufferAttribute(positions, face * 4 + 3).sub(origin);
                 for (let y = v; y < v + h; y++) for (let x = u; x < u + w; x++) {
                     if (sourcePixels[(y * SIZE + x) * 4 + 3] < ALPHA) continue;
+                    if (allAngles) {
+                        cells.add(y * SIZE + x);
+                        continue;
+                    }
                     const p = origin.clone().addScaledVector(across, (x + .5 - u) / w)
                         .addScaledVector(down, (y + .5 - v) / h);
                     const screen = mesh.localToWorld(p).project(camera);
@@ -395,7 +399,7 @@ function start(host) {
                 }
             }
         }
-        host.review(packet.token, [...cells], approve);
+        host.review(packet.token, [...cells], approve, allAngles);
     }
     // Qt owns the editor gestures; forward viewport-local positions instead
     // of relying on Chromium focus or native pointer capture inside QML.
@@ -434,8 +438,8 @@ function start(host) {
             host.navigate(button);
             return;
         }
-        if (action === "approve" || action === "unapprove") {
-            reviewVisible(action === "approve");
+        if (action === "approve" || action === "approveAll" || action === "unapprove") {
+            reviewPixels(action !== "unapprove", action === "approveAll");
             return;
         }
         if (!packet) return;
