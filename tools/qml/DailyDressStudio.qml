@@ -765,7 +765,14 @@ ApplicationWindow {
                             width: 32
                             height: 32
                             padding: 0
-                            text: "\uD83D\uDC4D\uD83C\uDFFB"
+                            contentItem: Item {
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: 18; height: 18
+                                    source: "icons/thumbs-up.svg"
+                                    opacity: approvalToggle.enabled ? 1 : .4
+                                }
+                            }
                             checkable: true
                             checked: window.approveAllAngles
                             Accessible.name: "Approve from all angles"
