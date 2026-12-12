@@ -134,14 +134,14 @@ def main():
             click(window, look_up("outerLayerVisible"))
             click(window, visible_item(window, "bodyPartTorso"))
             button = look_up("approveVisiblePixels")
-            point = button.mapToScene(QPoint(round(button.width() / 2), round(button.height() / 2))).toPoint()
-            QTest.mouseClick(window, Qt.RightButton, Qt.NoModifier, point)
-            wait_for(lambda: visible_item(window, "approveAllAngles"), "Right-click did not open approval options")
-            QTest.keyClick(window, Qt.Key_Escape)
-            click(window, look_up("approvalOptions"))
-            wait_for(lambda: visible_item(window, "approveAllAngles"), "Arrow did not open approval options")
-            snapshot(window, "viewport-approval-menu.png")
-            click(window, visible_item(window, "approveAllAngles"))
+            toggle = look_up("approvalScopeToggle")
+            assert button.property("text") == "Looks good!"
+            snapshot(window, "viewport-looks-good.png")
+            click(window, toggle)
+            assert toggle.property("checked") and button.property("text") == "Approve all"
+            assert approvals() == prior_approvals, "Changing approval scope must not approve pixels"
+            snapshot(window, "viewport-approve-all.png")
+            click(window, button)
             wait_for(lambda: combined < set(approvals()), "All-angle approval missed hair hidden from the camera")
             added = approvals().keys() - prior_approvals.keys()
             assert all(int(key.split(",")[0]) < 32 and int(key.split(",")[1]) < 16
@@ -151,6 +151,9 @@ def main():
             wait_for(lambda: approvals() == prior_approvals, "One undo must restore the prior approvals")
             QTest.keyClick(window, Qt.Key_Y, Qt.ControlModifier)
             wait_for(lambda: approvals() == all_approvals, "Redo must restore the whole approval")
+            assert toggle.property("checked") and button.property("text") == "Approve all"
+            click(window, toggle)
+            assert not toggle.property("checked") and button.property("text") == "Looks good!"
             click(window, visible_item(window, "bodyPartTorso"))
             click(window, look_up("outerLayerVisible"))
             window.resize(1100, 760)

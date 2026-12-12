@@ -30,6 +30,7 @@ ApplicationWindow {
     readonly property string activeWorkspace: studio.editorMode
     property bool assigningCategories: false
     property string assignmentTag: ""
+    property bool approveAllAngles: false
     readonly property color assignmentHighlight: "#ecdef8"
     readonly property bool sortingKeysEnabled: studio.hasSkins && !activeWorkspace && !categoryDialog.visible
         && !(activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
@@ -730,37 +731,56 @@ ApplicationWindow {
                     onToggled: studio.setMirrorPixels(checked)
                     SoftTip { text: "Mirror brush edits across the character"; visible: parent.hovered }
                 }
-                Row {
+                Rectangle {
+                    id: approvalControl
                     visible: editor.use3D && !studio.texturePainting
                     enabled: fixViewport.ready
-                    readonly property string materialName: editor.materialNames[editor.materialKeys.indexOf(editor.material)].toLowerCase()
-                    Pill {
-                        objectName: "approveVisiblePixels"
-                        text: "Looks good!"
-                        onClicked: fixViewport.queueAction("approve", 0)
-                        SoftTip { text: "Approve visible " + editor.material + " pixels from this angle"; visible: parent.hovered }
-                        TapHandler {
-                            acceptedButtons: Qt.RightButton
-                            onTapped: approvalMenu.open()
+                    implicitWidth: approvalButtons.implicitWidth + 6
+                    implicitHeight: approvalButtons.implicitHeight + 6
+                    radius: height / 2
+                    color: window.approveAllAngles ? "#eee3fa" : "#f7eef6"
+                    border.color: window.approveAllAngles ? "#c8afe4" : "#e8d8e7"
+                    Row {
+                        id: approvalButtons
+                        anchors.centerIn: parent
+                        spacing: 1
+                        Pill {
+                            objectName: "approveVisiblePixels"
+                            width: 90
+                            height: 32
+                            padding: 4
+                            text: window.approveAllAngles ? "Approve all" : "Looks good!"
+                            active: window.approveAllAngles
+                            onClicked: fixViewport.queueAction(window.approveAllAngles ? "approveAll" : "approve", 0)
+                            SoftTip {
+                                text: window.approveAllAngles
+                                      ? "Approve " + editor.material + " from all angles on checked parts and layers"
+                                      : "Approve visible " + editor.material + " pixels from this angle"
+                                visible: parent.hovered
+                            }
                         }
-                    }
-                    Pill {
-                        id: approvalOptions
-                        objectName: "approvalOptions"
-                        text: "▾"
-                        horizontalPadding: 7
-                        Accessible.name: "Approval options"
-                        onClicked: approvalMenu.open()
-                        Menu {
-                            id: approvalMenu
-                            x: approvalOptions.width - width
-                            y: approvalOptions.height
-                            implicitWidth: approveAllOption.implicitContentWidth + 36
-                            MenuItem {
-                                id: approveAllOption
-                                objectName: "approveAllAngles"
-                                text: "Approve " + approvalOptions.parent.materialName + " from all angles"
-                                onTriggered: fixViewport.queueAction("approveAll", 0)
+                        Pill {
+                            id: approvalToggle
+                            objectName: "approvalScopeToggle"
+                            width: 32
+                            height: 32
+                            padding: 0
+                            text: "\uD83D\uDC4D\uD83C\uDFFB"
+                            checkable: true
+                            checked: window.approveAllAngles
+                            Accessible.name: "Approve from all angles"
+                            onToggled: window.approveAllAngles = checked
+                            background: Rectangle {
+                                radius: width / 2
+                                color: approvalToggle.checked ? "#d4baef" : "#f3dce5"
+                                border.color: approvalToggle.visualFocus ? window.accent
+                                              : approvalToggle.checked ? "#ad86d5" : "#e8c7d6"
+                                border.width: approvalToggle.visualFocus ? 2 : 1
+                                opacity: approvalToggle.hovered || approvalToggle.checked ? 1 : .8
+                            }
+                            SoftTip {
+                                text: approvalToggle.checked ? "Switch to current angle" : "Switch to all angles"
+                                visible: approvalToggle.hovered
                             }
                         }
                     }
