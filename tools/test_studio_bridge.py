@@ -19,7 +19,7 @@ from PIL import Image
 from PySide6.QtCore import QMetaObject, QObject, QPoint, QUrl, Qt
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtGui import QColor, QImage, QPalette
 
 from daily_dress_qml import SkinImages, StudioBridge
@@ -64,6 +64,37 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(list(outbox.rglob("*.png")), [])
         manifest = json.loads((outbox / "daily-dress-wardrobe.json").read_text())
         self.assertEqual(manifest, {"approvedOnly": True, "skins": {}})
+
+    def test_linked_game_roster_updates_automatically(self):
+        bridge = self.bridge
+        self.wait_preview()
+        profile = self.root / "test-client"
+        profile.mkdir()
+        self.addCleanup(bridge.shutdown)
+        with (patch("daily_dress_qml.QFileDialog.getExistingDirectory", return_value=str(profile)),
+              patch("daily_dress_qml.QMessageBox.question", return_value=QMessageBox.Yes)):
+            bridge.connectGameSync()
+        self.assertEqual(bridge.gameSyncProfile, str(profile))
+        bridge.approveForGame()
+        QTest.qWait(900)
+        outbox = profile / "config/daily-dress/sync-outbox"
+        manifest = outbox / "daily-dress-wardrobe.json"
+        skin = bridge.current_skin()
+        self.assertEqual(set(json.loads(manifest.read_text())["skins"]), {skin.relative})
+        bridge.setTag("dresses")
+        bridge.flush()  # Closing the Styler drains a pending update.
+        info = json.loads(manifest.read_text())["skins"][skin.relative]
+        self.assertEqual(info["tags"], ["dresses"])
+
+        reopened = StudioBridge(self.source, self.state)
+        self.addCleanup(reopened.shutdown)
+        self.wait_preview(reopened)
+        self.assertEqual(reopened.gameSyncProfile, str(profile))
+        self.assertEqual(reopened.gameApproval, "approved")
+        reopened.setArmModel("slim" if info["model"] == "classic" else "classic")
+        QTest.qWait(900)
+        self.assertEqual(json.loads(manifest.read_text())["skins"], {})
+        self.assertEqual(list(outbox.rglob("*.png")), [])
 
     def test_reviewed_pixels_persist_and_corrections_invalidate_them(self):
         bridge = self.bridge

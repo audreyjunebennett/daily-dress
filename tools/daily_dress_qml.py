@@ -266,6 +266,10 @@ class StudioBridge(QObject):
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(300)
         self._save_timer.timeout.connect(self._save_settings)
+        self._game_sync_timer = QTimer(self)
+        self._game_sync_timer.setSingleShot(True)
+        self._game_sync_timer.setInterval(650)
+        self._game_sync_timer.timeout.connect(self._sync_game_roster)
         self.load_source(self.source)
 
     @Property(QObject, constant=True)
@@ -567,6 +571,8 @@ class StudioBridge(QObject):
         self.historyChanged.emit()
         self.statusChanged.emit()
         self.styleChanged.emit()
+        self.gameApprovalChanged.emit()
+        self._schedule_game_sync()
 
     def _migrate_wardrobe_styles(self):
         if self.settings.get("styleScopeVersion") == 1:
@@ -774,27 +780,66 @@ class StudioBridge(QObject):
                     "tags": [details["tag"]], "model": model,
                     "approvedVersion": model + ":" + hashlib.sha256(destination.read_bytes()).hexdigest(),
                 }
-            (folder / "daily-dress-wardrobe.json").write_text(
-                json.dumps({"approvedOnly": True, "skins": metadata}, indent=2), encoding="utf-8"
+            manifest = "daily-dress-wardrobe.json"
+            (folder / manifest).write_text(
+                json.dumps({"approvedOnly": True, "skins": metadata}, indent=2, sort_keys=True), encoding="utf-8"
             )
+            existing = {path.relative_to(outbox).as_posix() for path in outbox.rglob("*")
+                        if path.is_file() and path.suffix.lower() == ".png"}
+            if (existing == set(metadata) and (outbox / manifest).is_file()
+                    and all((outbox / name).read_bytes() == (folder / name).read_bytes()
+                            for name in (manifest, *metadata))):
+                return False
             install_generated_wardrobe(folder, outbox, allow_empty=True)
+            return True
+
+    @Property(str, notify=gameApprovalChanged)
+    def gameSyncProfile(self):
+        connection = self.settings.get("gameSync", {})
+        if isinstance(connection, dict) and connection.get("source") == str(self.source):
+            return connection.get("profile") or ""
+        return ""
+
+    def _schedule_game_sync(self):
+        if self.gameSyncProfile:
+            self._game_sync_timer.start(650)
+
+    def _sync_game_roster(self):
+        if not self.gameSyncProfile:
+            return
+        profile = Path(self.gameSyncProfile)
+        try:
+            if not profile.is_dir() or not self.source.is_dir():
+                raise ValueError("The linked Minecraft profile or wardrobe folder is unavailable.")
+            skins = self._approved_game_skins()
+            outbox = profile / "config" / "daily-dress" / "sync-outbox"
+            if self.prepare_game_sync(outbox, skins):
+                self._status = f"Game roster ready · {len(skins)} approved"
+                self.statusChanged.emit()
+        except (OSError, ValueError) as error:
+            self._status = f"Couldn’t update game roster · {error}"
+            self.statusChanged.emit()
+            self._game_sync_timer.start(5000)
 
     @Slot()
-    def prepareGameSync(self):
-        profile = QFileDialog.getExistingDirectory(None, "Choose the Minecraft client profile for Daily Dress sync")
+    def connectGameSync(self):
+        profile = QFileDialog.getExistingDirectory(
+            None, "Choose the Minecraft client profile for automatic sync", self.gameSyncProfile
+        )
         if not profile:
             return
-        outbox = Path(profile) / "config" / "daily-dress" / "sync-outbox"
-        try:
-            skins = self._approved_game_skins()
-            if QMessageBox.question(None, "Prepare wardrobe sync",
-                    f"Replace the sync outbox with {len(skins)} approved looks?\n\n{outbox}") != QMessageBox.Yes:
-                return
-            self.prepare_game_sync(outbox, skins)
-            self._status = f"Sync prepared · {len(skins)} approved"
-        except (OSError, ValueError) as error:
-            self._status = f"Couldn’t prepare sync · {error}"
-        self.statusChanged.emit()
+        if QMessageBox.question(None, "Connect game sync",
+                "Keep this wardrobe’s approved looks in sync with this Minecraft profile automatically?"
+                f"\n\n{profile}") != QMessageBox.Yes:
+            return
+        previous = self.settings.get("gameSync")
+        self.settings["gameSync"] = {"source": str(self.source), "profile": str(Path(profile).resolve())}
+        if self._save_settings():
+            self.gameApprovalChanged.emit()
+        elif previous is None:
+            self.settings.pop("gameSync", None)
+        else:
+            self.settings["gameSync"] = previous
 
     def _start_preview(self):
         request, self._pending_preview = self._pending_preview, None
@@ -839,6 +884,7 @@ class StudioBridge(QObject):
         self._pending_preview = None
         self._preview_timer.stop()
         self._materials_timer.stop()
+        self._game_sync_timer.stop()
         self._pool.waitForDone()
 
     def _schedule_save(self):
@@ -853,6 +899,10 @@ class StudioBridge(QObject):
         if self._save_timer.isActive() or self._skin_style_dirty:
             self._save_timer.stop()
             self._save_settings()
+        if self._game_sync_timer.isActive():
+            self._game_sync_timer.stop()
+            self._sync_game_roster()
+            self._game_sync_timer.stop()
 
     def _save_settings(self):
         self.settings["source"] = str(self.source)
@@ -871,6 +921,7 @@ class StudioBridge(QObject):
             self.statusChanged.emit()
             return False
         self.statusChanged.emit()
+        self._schedule_game_sync()
         return True
 
     @Slot(int)
@@ -964,6 +1015,7 @@ class StudioBridge(QObject):
         self._held_relative = skin.relative if not self._review_mode and not self._matches_browsing(skin, details) else None
 
     def _metadata_saved(self):
+        self._schedule_game_sync()
         if not self._save_timer.isActive():
             self._status = "Saved ✓"
             self.statusChanged.emit()
@@ -1668,6 +1720,7 @@ class StudioBridge(QObject):
         self.statusChanged.emit()
         if self._inspect_materials:
             self._materials_timer.start()
+        self._schedule_game_sync()
         return True
 
     def _commit_pixels(self, before):

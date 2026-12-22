@@ -1243,9 +1243,10 @@ ApplicationWindow {
             }
             Pill { text: "Change wardrobe…"; visible: !window.activeWorkspace; onClicked: studio.chooseSource() }
             Pill {
-                text: "Prepare game sync…"
+                text: studio.gameSyncProfile ? "Auto-sync on" : "Connect game sync…"
                 visible: !window.activeWorkspace
-                onClicked: studio.prepareGameSync()
+                onClicked: studio.connectGameSync()
+                Accessible.description: studio.gameSyncProfile || "Choose a Minecraft profile once"
             }
             Item { Layout.fillWidth: true }
             Caption { text: studio.statusText; color: "#4b826b" }

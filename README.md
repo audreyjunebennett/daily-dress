@@ -51,11 +51,11 @@ and arm model. Use **Game approved** in Filter to browse current approvals. Edit
 that change the finished look require a fresh approval. Favorites and categories
 still determine how approved outfits can be batched.
 
-Use **Prepare game sync** to choose the Minecraft client profile and confirm the
-number of approved looks. The Styler replaces that profile's outbox and backs up
-its previous contents. The connected client then syncs the outbox. Preparing
-zero approved looks clears the synced roster while leaving the worn outfit in place.
-Repeat preparation after reviewing or revoking looks to update the server roster.
+Use **Connect game sync** once to link this source wardrobe to a Minecraft
+client profile. The Styler keeps that profile’s outbox current as you approve,
+edit or revoke looks. A connected client sends the latest roster automatically.
+When the approved roster becomes empty, rotation pauses and the worn outfit
+stays in place.
 
 ### Existing full-feature Tkinter workbench
 
