@@ -6,8 +6,11 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import org.samo_lego.fabrictailor.casts.TailoredPlayer;
-import org.samo_lego.fabrictailor.util.SkinFetcher;
+import net.fabricmc.loader.api.FabricLoader;
+import net.lionarius.skinrestorer.mineskin.MineskinService;
+import net.lionarius.skinrestorer.skin.SkinService;
+import net.lionarius.skinrestorer.skin.SkinValue;
+import net.lionarius.skinrestorer.skin.SkinVariant;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -98,7 +101,7 @@ public final class WardrobeService implements AutoCloseable {
         if (choices.isEmpty()) {
             String batch = activeBatch(player);
             String detail = batch.equals("all")
-                    ? "any valid 64×64 PNGs in your wardrobe"
+                    ? "any approved looks in your wardrobe"
                     : "any outfits in your active “" + batch + "” batch; use /dailydress batch all to reset it";
             player.sendSystemMessage(styled("Daily Dress could not find " + detail + ".", ChatFormatting.RED));
             return;
@@ -283,10 +286,25 @@ public final class WardrobeService implements AutoCloseable {
             files.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png"))
                     .filter(this::isValidSkin)
-                    .filter(path -> matchesBatch(metadata, directory.relativize(path).toString().replace('\\', '/'), batch))
+                    .filter(path -> {
+                        String relative = directory.relativize(path).toString().replace('\\', '/');
+                        return matchesBatch(metadata, relative, batch)
+                                && isApprovedVersion(metadata.skins == null ? null : metadata.skins.get(relative), path);
+                    })
                     .forEach(destination::add);
         } catch (IOException exception) {
             DailyDress.LOGGER.warn("Could not scan wardrobe {}", directory, exception);
+        }
+    }
+
+    private static boolean isApprovedVersion(SkinMetadata skin, Path path) {
+        if (skin == null || skin.approvedVersion == null
+                || !("slim".equals(skin.model) || "classic".equals(skin.model))) return false;
+        try {
+            return skin.approvedVersion.equals(skin.model + ":" + sha256(path));
+        } catch (IOException exception) {
+            DailyDress.LOGGER.warn("Could not verify approval for {}", path, exception);
+            return false;
         }
     }
 
@@ -358,40 +376,20 @@ public final class WardrobeService implements AutoCloseable {
         return null;
     }
 
-    private boolean isSlimModel(Path path) {
-        String configured = owner.config().skinModel.toLowerCase(Locale.ROOT);
-        if (configured.equals("slim")) return true;
-        if (configured.equals("classic")) return false;
-        SkinMetadata metadata = metadataFor(path);
-        if (metadata != null && metadata.model != null) {
-            if (metadata.model.equalsIgnoreCase("slim")) return true;
-            if (metadata.model.equalsIgnoreCase("classic")) return false;
-        }
-        try {
-            BufferedImage image = ImageIO.read(path.toFile());
-            if (image == null) return owner.config().useSlimModel;
-            int transparent = 0;
-            int total = 0;
-            int[][] strips = {{54, 20, 55, 31}, {46, 52, 47, 63}, {50, 16, 51, 19}, {42, 48, 43, 51}};
-            for (int[] strip : strips) {
-                for (int y = strip[1]; y <= strip[3]; y++) {
-                    for (int x = strip[0]; x <= strip[2]; x++) {
-                        total++;
-                        transparent += ((image.getRGB(x, y) >>> 24) & 0xff) < 48 ? 1 : 0;
-                    }
-                }
-            }
-            return transparent >= Math.max(4, Math.round(total * 0.55f));
-        } catch (IOException exception) {
-            return owner.config().useSlimModel;
-        }
-    }
-
     private void apply(ServerPlayer player, Path chosen, boolean afterSleep, HistoryUpdate historyUpdate) {
+        if (!FabricLoader.getInstance().isModLoaded("skinrestorer")) {
+            player.sendSystemMessage(styled("Install Skin Restorer on this server to wear Daily Dress outfits.", ChatFormatting.RED));
+            return;
+        }
+        var metadata = metadataFor(chosen);
+        if (metadata == null || metadata.approvedVersion == null) return;
+        var variant = "slim".equals(metadata.model) ? SkinVariant.SLIM : SkinVariant.CLASSIC;
+        final byte[] png;
         final String cacheKey;
-        final boolean slimModel = isSlimModel(chosen);
         try {
-            cacheKey = (slimModel ? "slim:" : "classic:") + sha256(chosen);
+            png = Files.readAllBytes(chosen);
+            cacheKey = metadata.model + ":" + sha256(png);
+            if (!cacheKey.equals(metadata.approvedVersion)) return;
         } catch (IOException exception) {
             player.sendSystemMessage(styled("Daily Dress could not read " + chosen.getFileName() + ".", ChatFormatting.RED));
             return;
@@ -399,7 +397,7 @@ public final class WardrobeService implements AutoCloseable {
 
         DailyDressState.CachedSkin cached = state.skinCache.get(cacheKey);
         if (cached != null) {
-            setSkin(player, chosen, new Property(TailoredPlayer.PROPERTY_TEXTURES, cached.value(), cached.signature()), afterSleep, historyUpdate);
+            setSkin(player, chosen, new Property("textures", cached.value(), cached.signature()), variant, afterSleep, historyUpdate);
             return;
         }
 
@@ -408,7 +406,19 @@ public final class WardrobeService implements AutoCloseable {
         }
         CompletableFuture<Optional<Property>> future = pendingUploads.computeIfAbsent(cacheKey, ignored ->
                 CompletableFuture.supplyAsync(
-                        () -> SkinFetcher.setSkinFromFile(chosen.toAbsolutePath().toString(), slimModel),
+                        () -> {
+                            try {
+                                Path snapshot = Files.createTempFile("daily-dress-approved-", ".png");
+                                try {
+                                    Files.write(snapshot, png);
+                                    return MineskinService.INSTANCE.signSkin(snapshot.toUri(), variant);
+                                } finally {
+                                    Files.deleteIfExists(snapshot);
+                                }
+                            } catch (Exception exception) {
+                                throw new java.util.concurrent.CompletionException(exception);
+                            }
+                        },
                         uploader
                 )
         );
@@ -425,9 +435,15 @@ public final class WardrobeService implements AutoCloseable {
                     return;
                 }
 
+                var currentMetadata = metadataFor(chosen);
+                if (currentMetadata == null || "remove".equalsIgnoreCase(currentMetadata.status)
+                        || !cacheKey.equals(currentMetadata.approvedVersion) || !isApprovedVersion(currentMetadata, chosen)) {
+                    current.sendSystemMessage(styled("That outfit changed during preparation. Try the rotation again.", ChatFormatting.GRAY));
+                    return;
+                }
                 Property property = skin.get();
                 state.skinCache.put(cacheKey, new DailyDressState.CachedSkin(property.value(), property.signature()));
-                setSkin(current, chosen, property, afterSleep, historyUpdate);
+                setSkin(current, chosen, property, variant, afterSleep, historyUpdate);
             });
         });
     }
@@ -436,11 +452,12 @@ public final class WardrobeService implements AutoCloseable {
             ServerPlayer player,
             Path chosen,
             Property property,
+            SkinVariant variant,
             boolean afterSleep,
             HistoryUpdate historyUpdate
     ) {
         try {
-            ((TailoredPlayer) player).fabrictailor_setSkin(property, true);
+            SkinService.applySkin(player, new SkinValue("daily_dress", outfitId(chosen), variant, property), true);
             String playerKey = player.getUUID().toString();
             String chosenId = outfitId(chosen);
             OutfitHistory history = state.outfitHistory(playerKey);
@@ -490,16 +507,24 @@ public final class WardrobeService implements AutoCloseable {
     }
 
     private static String sha256(Path path) throws IOException {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (InputStream input = Files.newInputStream(path)) {
-                byte[] buffer = new byte[8192];
-                int read;
-                while ((read = input.read(buffer)) >= 0) {
-                    digest.update(buffer, 0, read);
-                }
+        MessageDigest digest = sha256Digest();
+        try (InputStream input = Files.newInputStream(path)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) >= 0) {
+                digest.update(buffer, 0, read);
             }
-            return HexFormat.of().formatHex(digest.digest());
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static String sha256(byte[] png) {
+        return HexFormat.of().formatHex(sha256Digest().digest(png));
+    }
+
+    private static MessageDigest sha256Digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
@@ -514,6 +539,7 @@ public final class WardrobeService implements AutoCloseable {
     }
 
     private static final class SkinMetadata {
+        String approvedVersion;
         boolean favorite;
         String status = "unsorted";
         List<String> tags = Collections.emptyList();

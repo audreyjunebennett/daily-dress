@@ -32,6 +32,39 @@ APP = QApplication.instance() or QApplication([])
 
 
 class StudioTests(unittest.TestCase):
+    def test_only_the_approved_styled_version_is_prepared_for_game_sync(self):
+        bridge = self.bridge
+        self.wait_preview()
+        skin = bridge.current_skin()
+        self.assertIsNotNone(skin)
+        self.assertEqual(bridge._approved_game_skins(), [])
+        bridge.approveForGame()
+        self.assertEqual(bridge.gameApproval, "approved")
+        bridge.setTag("dresses")
+        self.assertEqual(bridge.gameApproval, "approved")
+        bridge.setFilter("Game approved")
+        self.assertEqual(len(bridge.visible_indexes), 1)
+        outbox = self.root / "client" / "config" / "daily-dress" / "sync-outbox"
+        bridge.prepare_game_sync(outbox, bridge._approved_game_skins())
+        manifest = json.loads((outbox / "daily-dress-wardrobe.json").read_text())
+        self.assertEqual(set(manifest["skins"]), {skin.relative})
+        png = outbox / skin.relative
+        info = manifest["skins"][skin.relative]
+        self.assertEqual(info["tags"], ["dresses"])
+        self.assertEqual(info["approvedVersion"], info["model"] + ":" + hashlib.sha256(png.read_bytes()).hexdigest())
+        with Image.open(png) as exported:
+            self.assertEqual(exported.tobytes(), bridge._game_look(skin)[0].tobytes())
+        bridge.setFilter("All")
+        bridge.setArmModel("slim" if info["model"] == "classic" else "classic")
+        self.wait_preview()
+        self.assertEqual(bridge.gameApproval, "review")
+        bridge.setFilter("Game approved")
+        self.assertEqual(len(bridge.visible_indexes), 0)
+        bridge.prepare_game_sync(outbox, bridge._approved_game_skins())
+        self.assertEqual(list(outbox.rglob("*.png")), [])
+        manifest = json.loads((outbox / "daily-dress-wardrobe.json").read_text())
+        self.assertEqual(manifest, {"approvedOnly": True, "skins": {}})
+
     def test_reviewed_pixels_persist_and_corrections_invalidate_them(self):
         bridge = self.bridge
         original = (self.source / "a_dress.png").read_bytes()

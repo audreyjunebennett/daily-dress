@@ -1242,6 +1242,11 @@ ApplicationWindow {
                 Caption { text: studio.wardrobeInfo }
             }
             Pill { text: "Change wardrobe…"; visible: !window.activeWorkspace; onClicked: studio.chooseSource() }
+            Pill {
+                text: "Prepare game sync…"
+                visible: !window.activeWorkspace
+                onClicked: studio.prepareGameSync()
+            }
             Item { Layout.fillWidth: true }
             Caption { text: studio.statusText; color: "#4b826b" }
             Pill { objectName: "studioUndo"; text: "Undo"; enabled: studio.canUndo; onClicked: window.stepHistory(true); SoftTip { text: "Ctrl+Z"; visible: parent.hovered } }
@@ -1424,6 +1429,22 @@ ApplicationWindow {
                             required property string modelData
                             text: modelData; active: window.viewMode === modelData
                             onClicked: window.viewMode = modelData
+                        }
+                    }
+                    Pill {
+                        objectName: "approveForGame"
+                        visible: studio.hasSkins && studio.selectedStatus !== "remove"
+                        enabled: !studio.previewBusy && !studio.previewError
+                        active: studio.gameApproval === "approved"
+                        text: active ? "✓ Approved for game"
+                                     : studio.gameApproval === "review" ? "Needs review" : "Approve for game"
+                        onClicked: {
+                            window.viewMode = "Styled"
+                            studio.approveForGame()
+                        }
+                        SoftTip {
+                            text: parent.active ? "Remove this look from game approval" : "Approve the finished Styled look for game rotation"
+                            visible: parent.hovered
                         }
                     }
                 }
@@ -1659,7 +1680,7 @@ ApplicationWindow {
                         background: Rectangle { radius: 15; color: "#f5f1f7"; border.color: parent.activeFocus ? window.accent : "transparent" }
                     }
                     Repeater {
-                        model: [...(window.assigningCategories ? [] : ["All", "Kept", "Favorites", "Maybe", "Unsorted", "Removed"]),
+                        model: [...(window.assigningCategories ? [] : ["All", "Game approved", "Kept", "Favorites", "Maybe", "Unsorted", "Removed"]),
                                 ...studio.categories.map(item => "tag:" + item.key)]
                         delegate: Pill {
                             id: filterButton
@@ -1673,7 +1694,7 @@ ApplicationWindow {
                                 color: filterButton.active ? "#efe8f8" : filterButton.hovered ? "#f7f3fb" : "transparent"
                                 border.color: filterButton.active ? "#dfd2ef" : "transparent"
                             }
-                            readonly property string statusKey: ({"Kept":"kept", "Favorites":"favorite", "Maybe":"maybe", "Unsorted":"unsorted", "Removed":"remove"})[modelData] || ""
+                            readonly property string statusKey: ({"Game approved":"gameApproved", "Kept":"kept", "Favorites":"favorite", "Maybe":"maybe", "Unsorted":"unsorted", "Removed":"remove"})[modelData] || ""
                             readonly property string tagKey: modelData.startsWith("tag:") ? modelData.slice(4) : ""
                             active: window.assigningCategories ? window.assignmentTag === tagKey :
                                 modelData === "All" ? !studio.statusFilter && !studio.tagFilter :

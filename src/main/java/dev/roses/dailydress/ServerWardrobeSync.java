@@ -80,7 +80,7 @@ public final class ServerWardrobeSync implements AutoCloseable {
             return;
         }
         if (!validHash(payload.hash())
-                || payload.fileCount() < 1
+                || payload.fileCount() < 0
                 || payload.fileCount() > SyncPackets.MAX_FILES
                 || payload.archiveBytes() < 1
                 || payload.archiveBytes() > SyncPackets.MAX_ARCHIVE_BYTES) {
@@ -89,7 +89,8 @@ public final class ServerWardrobeSync implements AutoCloseable {
         }
 
         Path personal = wardrobe.personalWardrobe(playerId);
-        if (payload.hash().equals(readStoredHash(personal)) && containsPng(personal)) {
+        if (payload.hash().equals(readStoredHash(personal)) && (payload.fileCount() == 0 ? !containsPng(personal)
+                && Files.isRegularFile(personal.resolve(METADATA_FILE)) : containsPng(personal))) {
             pending.remove(playerId);
             decide(player, payload.hash(), SyncPackets.DECISION_UP_TO_DATE, "Wardrobe already synchronized.");
             return;
@@ -199,6 +200,7 @@ public final class ServerWardrobeSync implements AutoCloseable {
 
     private int extractValidated(byte[] archive, Path staging) throws IOException {
         int files = 0;
+        boolean explicitEmptyWardrobe = false;
         long uncompressed = 0;
         Set<String> seen = new HashSet<>();
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
@@ -231,9 +233,14 @@ public final class ServerWardrobeSync implements AutoCloseable {
 
                 if (metadata) {
                     try {
-                        if (!JsonParser.parseString(new String(png, java.nio.charset.StandardCharsets.UTF_8)).isJsonObject()) {
-                            throw new IOException("wardrobe metadata is not a JSON object");
-                        }
+                        var parsed = JsonParser.parseString(new String(png, java.nio.charset.StandardCharsets.UTF_8));
+                        if (!parsed.isJsonObject()) throw new IOException("wardrobe metadata is not a JSON object");
+                        var manifest = parsed.getAsJsonObject();
+                        var approvalMode = manifest.get("approvedOnly");
+                        var skins = manifest.get("skins");
+                        explicitEmptyWardrobe = approvalMode != null && approvalMode.isJsonPrimitive()
+                                && approvalMode.getAsJsonPrimitive().isBoolean() && approvalMode.getAsBoolean()
+                                && skins != null && skins.isJsonObject() && skins.getAsJsonObject().isEmpty();
                     } catch (RuntimeException exception) {
                         throw new IOException("wardrobe metadata is not valid JSON", exception);
                     }
@@ -247,7 +254,7 @@ public final class ServerWardrobeSync implements AutoCloseable {
                 zip.closeEntry();
             }
         }
-        if (files == 0) throw new IOException("wardrobe archive was empty");
+        if (files == 0 && !explicitEmptyWardrobe) throw new IOException("wardrobe archive was empty");
         return files;
     }
 

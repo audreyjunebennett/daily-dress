@@ -161,7 +161,10 @@ public final class ClientWardrobeSync {
         List<Path> skinFiles = files.stream()
                 .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png"))
                 .toList();
-        if (metadata.equals(previousMetadata) || skinFiles.isEmpty()) return new DirectoryScan(metadata, null);
+        if (metadata.equals(previousMetadata)
+                || (skinFiles.isEmpty() && !Files.isRegularFile(outbox.resolve(METADATA_FILE)))) {
+            return new DirectoryScan(metadata, null);
+        }
         if (skinFiles.size() > SyncPackets.MAX_FILES) throw new IOException("The sync outbox contains more than " + SyncPackets.MAX_FILES + " skins");
 
         long uncompressed = 0;

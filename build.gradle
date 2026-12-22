@@ -22,10 +22,7 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    compileOnly "maven.modrinth:fabrictailor:${project.fabrictailor_version}"
-    // Fabric Tailor stays external to the released DD jar, but it must be
-    // present in the isolated Loom client/server playground.
-    runtimeOnly "maven.modrinth:fabrictailor:${project.fabrictailor_version}"
+    implementation "maven.modrinth:skinrestorer:${project.skinrestorer_version}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }

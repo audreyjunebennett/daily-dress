@@ -1,7 +1,7 @@
 package dev.roses.dailydress;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
@@ -34,18 +34,18 @@ public final class DailyDressCommands {
                 .then(Commands.literal("previous").executes(context -> previous(context.getSource())))
                 .then(Commands.literal("batch")
                         .executes(context -> batchStatus(context.getSource()))
-                        .then(Commands.argument("filter", StringArgumentType.word())
+                        .then(Commands.argument("filter", StringArgument.word())
                                 .executes(context -> setBatch(
                                         context.getSource(),
-                                        StringArgumentType.getString(context, "filter")
+                                        StringArgument.getString(context, "filter")
                                 )))
                 )
                 .then(Commands.literal("flag")
                         .executes(context -> flag(context.getSource(), ""))
-                        .then(Commands.argument("note", StringArgumentType.greedyString())
+                        .then(Commands.argument("note", StringArgument.greedyString())
                                 .executes(context -> flag(
                                         context.getSource(),
-                                        StringArgumentType.getString(context, "note")
+                                        StringArgument.getString(context, "note")
                                 )))
                 )
                 .then(Commands.literal("flags").executes(context -> flags(context.getSource())))
@@ -142,7 +142,7 @@ public final class DailyDressCommands {
         player.sendSystemMessage(message(
                 "Daily Dress is " + (enabled ? "ON" : "OFF") + " for you; " + count
                         + " eligible of " + total + " valid outfits in batch “" + wardrobe.activeBatch(player) + "”; "
-                        + wardrobe.flaggedCount(player) + " flagged; model: " + owner.config().skinModel + ".",
+                        + wardrobe.flaggedCount(player) + " flagged.",
                 enabled ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY
         ));
         return count;

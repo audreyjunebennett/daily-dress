@@ -1,6 +1,6 @@
 # Daily Dress
 
-Daily Dress is a Fabric 26.3 companion for [Fabric Tailor](https://github.com/samolego/FabricTailor).
+Daily Dress targets Fabric 26.4 and uses [Skin Restorer](https://modrinth.com/mod/skinrestorer) to apply outfits on the server.
 After an enabled player sleeps through the night, it chooses another outfit from that player's private
 wardrobe, avoids the previous outfit, and applies it as a server-visible skin.
 
@@ -28,8 +28,7 @@ connected to a compatible server, the client sends changed PNGs and their favori
 metadata through Fabric's authenticated play connection. The server validates paths, sizes, counts,
 hashes, metadata JSON, and every 64×64 PNG, then backs up and atomically replaces that player's set.
 
-`skinModel` in the server config accepts `auto` (recommended), `slim`, or `classic`. Auto mode honors
-per-skin Styler overrides and otherwise detects the arm format from the PNG.
+Each approved look carries the arm model reviewed in the Styler.
 
 ## Bright Styling Studio prototype
 
@@ -47,9 +46,16 @@ background worker and reuses styled textures during rotation; edits are undoable
 and settings autosave separately for each source wardrobe. Set as Reference
 initializes hair and eyes; subsequent hair changes do not replace eye settings.
 
-Outfit/accessory controls, advanced per-skin controls, focused pixel/eye/sampling
-editors and local generated wardrobe output are still pending. The QML studio
-does not publish skins or sync to Minecraft. See `docs/STYLER-MIGRATION.md`.
+Use **Approve for game** beside the Styled preview to approve its finished pixels
+and arm model. Use **Game approved** in Filter to browse current approvals. Edits
+that change the finished look require a fresh approval. Favorites and categories
+still determine how approved outfits can be batched.
+
+Use **Prepare game sync** to choose the Minecraft client profile and confirm the
+number of approved looks. The Styler replaces that profile's outbox and backs up
+its previous contents. The connected client then syncs the outbox. Preparing
+zero approved looks clears the synced roster while leaving the worn outfit in place.
+Repeat preparation after reviewing or revoking looks to update the server roster.
 
 ### Existing full-feature Tkinter workbench
 
@@ -93,31 +99,20 @@ Fabric build (Java 25):
 ./gradlew.bat build
 ```
 
-Fabric API and Fabric Tailor 2.11.0+ are required on the logical server. The mod targets Minecraft 26.3.
+Use Fabric API on both ends and Skin Restorer 2.11.1 for 26.4 on the logical
+server. Configure MineSkin credentials in Skin Restorer when needed for uncached
+skins.
 
-## Isolated 26.3 playtesting
+## Isolated 26.4 playtesting
 
 Run `tools/Run Daily Dress Test Server.bat`, then `tools/Run Daily Dress Test Client.bat`.
-Join `localhost:25566` from the test client. Java 25 is selected only for this project.
-The launchers work from Explorer as well as from a terminal.
+Join `localhost:25566` from the test client. The game state is under
+`dev-workspace/26.4/server` and `dev-workspace/26.4/client`. The server can start
+with a fresh world, and test clients use offline identities.
 
-The new files live in `dev-workspace/26.3/server` and `dev-workspace/26.3/client`.
-The server is an independent copy of the newest verified ROSES snapshot under
-`D:/ROSES_AUTO_BACKUPS`, prepared with `tools/Initialize Roses Test Server.ps1`.
-Its `DD-TEST-SOURCE.json` records the snapshot and hashes of copied files. The copy
-keeps the world, active server mods, and gameplay settings, while disabling RCON,
-query, management, and public connections. Gradle supplies DD, Fabric Tailor,
-and Fabric API. FastBack history, old Java runtimes, and backup scripts are omitted.
-The source server and both backup slots are never changed by the test launchers.
-
-The build pins Fabric Tailor 2.11.0. That upstream jar currently declares its
-version as the literal `${version}`, so DD's loader metadata checks for the mod's
-presence rather than a numeric minimum. Use the pinned 2.11.0 release for 26.3;
-older Fabric Tailor versions have not been validated against this build.
-
-Development clients use offline identities, so their player inventory and wardrobe
-will be separate from the online account's data. A multiplayer dress-change test
-is still needed before treating the new build as ready for ROSES.
+For automated client checks, run the client on an Offstage desktop. In its local
+`options.txt`, set `soundCategory_master:0.0`, `narrator:0`,
+`narratorHotkey:false` and `onboardAccessibility:false` before launching.
 
 The older `dev-workspace/server` (26.2) is independent of the new version. Once
 stopped, it can be deleted in Explorer. Keep the code project and `dev-workspace/26.3`.

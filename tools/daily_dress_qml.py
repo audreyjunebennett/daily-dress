@@ -1,6 +1,6 @@
 """Local studio prototype: QML interaction, existing Python skin rendering.
 
-Metadata lives in dev-workspace/styler. This shell never stages or uploads skins.
+Metadata lives in dev-workspace/styler. Game-approved looks can be prepared for Minecraft sync.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import json
 import os
 import sys
+from tempfile import TemporaryDirectory
 from bisect import bisect_right
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,11 +24,11 @@ from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Property, Q
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickImageProvider, QQuickWindow
-from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog
+from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QMessageBox
 
 from skin_styler_core import (
     apply_category_overrides, classify_skin_categories,
-    is_eye_feature_coordinate, make_face_template, normalize_skin, parse_hex_color, recommended_hair_tolerance,
+    install_generated_wardrobe, is_eye_feature_coordinate, make_face_template, normalize_skin, parse_hex_color, recommended_hair_tolerance,
     cuboid_face_boxes, player_uv_parts, render_front_face, render_player_3d, representative_hair_color, resolve_skin_model,
 )
 from eye_designer import mirrored_eye_coordinate
@@ -36,7 +37,7 @@ from studio_eyes import (
     EYE_MATERIALS, EYE_TOOLS, design_eyes, eye_canvas, eye_coordinates, eye_template, freeze_eye_template,
 )
 from studio_preview import (
-    DEFAULT_STYLE, PreviewJob, PreviewRenderer, PreviewRequest, ViewportFrames, clean_style, pil_to_qimage, reference_skin_tone,
+    DEFAULT_STYLE, PreviewJob, PreviewRenderer, PreviewRequest, ViewportFrames, clean_style, game_look_digest, pil_to_qimage, reference_skin_tone,
 )
 from wardrobe_picker import PickerState, STATUSES
 
@@ -168,6 +169,7 @@ class StudioBridge(QObject):
     shadingBasesChanged = Signal()
     previewChanged = Signal()
     historyChanged = Signal()
+    gameApprovalChanged = Signal()
     styleChanged = Signal()
     renderStateChanged = Signal()
     reviewChanged = Signal()
@@ -240,12 +242,14 @@ class StudioBridge(QObject):
         self._inspect_materials = False
         self._extra_hsl = {}
         self._frames = None
+        self._game_preview_digest = ""
         self._render_revision = 0
         self._render_busy = False
         self._render_error = ""
         self._pending_preview = None
         self._closed = False
         self._renderer = PreviewRenderer()
+        self._game_renderer = PreviewRenderer()
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
         self._active_job = None
@@ -584,7 +588,10 @@ class StudioBridge(QObject):
 
     def _matches_browsing(self, skin, details):
         status = details["status"]
-        if self._status_filter == "kept":
+        if self._status_filter == "gameApproved":
+            if status == "remove" or self._game_approval(skin) != "approved":
+                return False
+        elif self._status_filter == "kept":
             if status not in ("keep", "favorite"):
                 return False
         elif self._status_filter:
@@ -654,33 +661,140 @@ class StudioBridge(QObject):
         if self._closed:
             return
         self._render_revision += 1
+        self._game_preview_digest = ""
         skin = self.current_skin()
         if not skin:
             self._pending_preview = self._frames = None
             self._set_viewport_packet("")
             self.previewChanged.emit()
+            self.gameApprovalChanged.emit()
             return
+        self._pending_preview = self._preview_request(skin, editing=True)
+        if not self._render_busy:
+            self._start_preview()
+
+    def _preview_request(self, skin, *, editing=False):
         reference = self.reference_skin()
+        options = self.options if skin.relative == self._style_relative else clean_style(
+            {"hairEnabled": True, "skinEnabled": True, **(self.picker.style(skin.relative) or {})}
+        )
         details = self.picker.details(skin.relative)
-        base_key = self.options.get("shadingBase")
+        base_key = options.get("shadingBase")
         if base_key and self.picker.is_shading_base(base_key):
             base = next((entry for entry in self.all_skins if entry.relative == base_key and entry != skin), None)
             if base and base.path.is_file():
                 details["shadingPath"] = str(base.path)
                 details["shadingModel"] = self.picker.model(base.relative)
-        if self.texturePainting:
-            draft = self._texture_drafts.get((self.source, skin.relative))
-            details["textureDraft"] = (draft if draft is not None else self._editor_texture).tobytes().hex()
-        self._pending_preview = PreviewRequest(
+        if editing and self.texturePainting:
+            draft = self._texture_drafts.get((self.source, skin.relative), self._editor_texture)
+            details["textureDraft"] = draft.tobytes().hex()
+        use_reference_hair = options["hairMode"] == "reference"
+        return PreviewRequest(
             self._render_revision, skin.path, reference.path if reference else None,
-            {**self.options, "hairColor": self._effective_hair_color(),
-             "hairEnabled": self.options["hairEnabled"] and self.styleOptions["hairTargetAvailable"]},
+            {**options, "hairColor": (self._reference_hair if use_reference_hair else "") or options["hairColor"],
+             "hairEnabled": options["hairEnabled"] and (not use_reference_hair or bool(self._reference_hair))},
             details,
-            self._active_corrections(skin), self._yaw,
-            self._eye_source_path() if self.options["eyeReference"] else None,
-            self._editor_mode == "eyes", self._viewport_token())
-        if not self._render_busy:
-            self._start_preview()
+            self._active_corrections(skin) if editing else self.picker.get_corrections(skin.relative), self._yaw,
+            self._eye_source_path(options) if options["eyeReference"] else None,
+            editing and self._editor_mode == "eyes", self._viewport_token() if editing else "")
+
+    def _game_approvals(self):
+        return self.settings.setdefault("gameApprovals", {}).setdefault(str(self.source), {})
+
+    def _game_look(self, skin):
+        _, texture, slim = self._game_renderer.textures(self._preview_request(skin))
+        model = "slim" if slim else "classic"
+        digest = game_look_digest(texture, slim)
+        return texture, model, digest
+
+    def _game_approval(self, skin):
+        saved = self._game_approvals().get(skin.relative)
+        if not saved:
+            return ""
+        try:
+            return "approved" if self._game_look(skin)[2] == saved else "review"
+        except (OSError, ValueError):
+            return "review"
+
+    @Property(str, notify=gameApprovalChanged)
+    def gameApproval(self):
+        skin = self.current_skin()
+        return self._game_approval(skin) if skin and not self._editor_mode else ""
+
+    @Slot()
+    def approveForGame(self):
+        skin = self.current_skin()
+        if not skin or self._editor_mode or self.previewBusy or self._render_error:
+            return
+        try:
+            approvals = self._game_approvals()
+            previous = dict(approvals)
+            digest = self._game_look(skin)[2]
+            if digest != self._game_preview_digest:
+                self._refresh_preview()
+                return
+            if approvals.get(skin.relative) == digest:
+                approvals.pop(skin.relative)
+            else:
+                approvals[skin.relative] = digest
+            if not self._save_settings():
+                approvals.clear()
+                approvals.update(previous)
+            if self._status_filter == "gameApproved":
+                self.apply_filters()
+            self.gameApprovalChanged.emit()
+        except (OSError, ValueError):
+            self._status = "Couldn’t approve this look"
+            self.statusChanged.emit()
+
+    def _approved_game_skins(self):
+        return [skin for skin in self.all_skins if self.picker.get(skin.relative)["status"] != "remove"
+                and self._game_approval(skin) == "approved"]
+
+    def prepare_game_sync(self, outbox, skins):
+        outbox = outbox.resolve()
+        if outbox.is_relative_to(self.source) or self.source.is_relative_to(outbox):
+            raise ValueError("Choose a sync outbox separate from your source wardrobe.")
+        with TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            metadata = {}
+            for skin in skins:
+                texture, model, digest = self._game_look(skin)
+                if self._game_approvals().get(skin.relative) != digest:
+                    raise ValueError("A look changed while preparing sync. Review it again first.")
+                relative = skin.relative
+                if relative.startswith("@look:"):
+                    relative = "looks/" + hashlib.sha256(relative.encode("utf-8")).hexdigest() + ".png"
+                destination = folder / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                texture.save(destination, format="PNG")
+                details = self.picker.get(skin.relative)
+                metadata[relative] = {
+                    "status": details["status"], "favorite": details["status"] == "favorite",
+                    "tags": [details["tag"]], "model": model,
+                    "approvedVersion": model + ":" + hashlib.sha256(destination.read_bytes()).hexdigest(),
+                }
+            (folder / "daily-dress-wardrobe.json").write_text(
+                json.dumps({"approvedOnly": True, "skins": metadata}, indent=2), encoding="utf-8"
+            )
+            install_generated_wardrobe(folder, outbox, allow_empty=True)
+
+    @Slot()
+    def prepareGameSync(self):
+        profile = QFileDialog.getExistingDirectory(None, "Choose the Minecraft client profile for Daily Dress sync")
+        if not profile:
+            return
+        outbox = Path(profile) / "config" / "daily-dress" / "sync-outbox"
+        try:
+            skins = self._approved_game_skins()
+            if QMessageBox.question(None, "Prepare wardrobe sync",
+                    f"Replace the sync outbox with {len(skins)} approved looks?\n\n{outbox}") != QMessageBox.Yes:
+                return
+            self.prepare_game_sync(outbox, skins)
+            self._status = f"Sync prepared · {len(skins)} approved"
+        except (OSError, ValueError) as error:
+            self._status = f"Couldn’t prepare sync · {error}"
+        self.statusChanged.emit()
 
     def _start_preview(self):
         request, self._pending_preview = self._pending_preview, None
@@ -705,10 +819,15 @@ class StudioBridge(QObject):
             if frames is not None:
                 if isinstance(frames, ViewportFrames):
                     self._set_viewport_packet(frames.packet)
+                    self._game_preview_digest = frames.styled_digest
                     frames = frames.fallback
                 self._frames = frames
                 self._stage_version += 1
                 self.previewChanged.emit()
+            self.gameApprovalChanged.emit()
+            if (not self._editor_mode and self._status_filter == "gameApproved"
+                    and self.current_skin() and self.gameApproval != "approved"):
+                self.apply_filters(changed_relative=self.current_skin().relative)
         if self._pending_preview:
             self._start_preview()
         else:
@@ -749,7 +868,10 @@ class StudioBridge(QObject):
             self._status = "Saved ✓"
         except OSError:
             self._status = "Couldn’t save — check folder access"
+            self.statusChanged.emit()
+            return False
         self.statusChanged.emit()
+        return True
 
     @Slot(int)
     def selectVisible(self, index):
@@ -800,7 +922,7 @@ class StudioBridge(QObject):
         if self._review_mode:
             return
         self._held_relative = None
-        status = {"Favorites": "favorite", "Kept": "kept", "Maybe": "maybe",
+        status = {"Favorites": "favorite", "Game approved": "gameApproved", "Kept": "kept", "Maybe": "maybe",
                   "Unsorted": "unsorted", "Removed": "remove"}.get(name)
         categories = self.picker.categories()
         tag = name[4:] if name.startswith("tag:") and name[4:] in categories else next(
@@ -875,6 +997,8 @@ class StudioBridge(QObject):
             self.statusChanged.emit()
             return
         self.shadingBasesChanged.emit()
+        if self._status_filter == "gameApproved":
+            self.apply_filters(changed_relative=skin.relative)
         self._refresh_preview()
         self._metadata_saved()
 
@@ -893,7 +1017,7 @@ class StudioBridge(QObject):
         if not name:
             return "Enter a category name."
         categories = self.picker.categories()
-        reserved = {"all", "kept", "favorites", "maybe", "unsorted", "removed"}
+        reserved = {"all", "game approved", "kept", "favorites", "maybe", "unsorted", "removed"}
         if name.casefold() in reserved or any(
                 existing.casefold() == name.casefold() for k, existing in categories.items() if k != key):
             return "That name is already in use."
@@ -1280,6 +1404,7 @@ class StudioBridge(QObject):
         self.endPixelStroke()
         self.endStyleEdit()
         if self._editor_mode:
+            was_painting = self.texturePainting
             self._texture_painting = False
             self._viewport_edit_session += 1
             self._editor_mode = self._editor_error = ""
@@ -1289,6 +1414,9 @@ class StudioBridge(QObject):
             self._editor_image = QImage()
             self.editorChanged.emit()
             self.historyChanged.emit()
+            if was_painting:
+                self._refresh_preview()
+            self.gameApprovalChanged.emit()
 
     @Slot(str)
     def setMaskFilter(self, material):
@@ -1592,10 +1720,11 @@ class StudioBridge(QObject):
             self._redraw_pixels()
             self._commit_pixels(before)
 
-    def _eye_source_path(self):
-        if self.options["eyeBase"]:
+    def _eye_source_path(self, options=None):
+        options = self.options if options is None else options
+        if options["eyeBase"]:
             return None
-        source = self.options["eyeReference"]
+        source = options["eyeReference"]
         if source == "@legacy":
             path = Path(__file__).with_name("custom-eye-reference.png")
             return path if path.is_file() else None
@@ -1807,6 +1936,8 @@ class StudioBridge(QObject):
         if self.options["skinMode"] == "reference":
             self._extra_hsl.pop("skinColor", None)
         self.model.replace(self.visible_indexes)
+        if self._status_filter == "gameApproved" and not self._editor_mode and self.current_skin():
+            self.apply_filters(changed_relative=self.current_skin().relative)
         self.styleChanged.emit()
         self.statusChanged.emit()
 

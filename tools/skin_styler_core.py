@@ -2669,7 +2669,7 @@ def generate_folder(
     return GenerationResult(written, normalized_count, tuple(skipped))
 
 
-def install_generated_wardrobe(generated_folder: Path, target_folder: Path) -> InstallationResult:
+def install_generated_wardrobe(generated_folder: Path, target_folder: Path, *, allow_empty=False) -> InstallationResult:
     """Atomically replace a Daily Dress sync outbox after making a backup."""
 
     generated_folder = generated_folder.expanduser().resolve()
@@ -2680,7 +2680,7 @@ def install_generated_wardrobe(generated_folder: Path, target_folder: Path) -> I
         raise ValueError("The styled output and live wardrobe must be different folders")
 
     png_files = sorted(generated_folder.rglob("*.png"), key=lambda path: str(path).casefold())
-    if not png_files:
+    if not png_files and not allow_empty:
         raise ValueError("The styled output does not contain any PNG skins")
     for path in png_files:
         with Image.open(path) as image:

@@ -1,6 +1,7 @@
 """Background preview adapter; all image processing stays in the existing core."""
 from __future__ import annotations
 
+import hashlib
 import json
 from statistics import median
 from base64 import b64encode
@@ -95,6 +96,11 @@ class PreviewRequest:
 class ViewportFrames:
     fallback: tuple
     packet: str
+    styled_digest: str
+
+
+def game_look_digest(texture, slim):
+    return hashlib.sha256(bytes([slim]) + texture.tobytes()).hexdigest()
 
 
 def styled_texture(original, reference, options, details, corrections, eye_reference=None):
@@ -226,14 +232,15 @@ class PreviewRenderer:
                        yaw_degrees=request.yaw)) for image in (original, styled))
         if request.eye_workspace:
             frames += (pil_to_qimage(render_front_face(styled, scale=12)),)
+        digest = game_look_digest(styled, slim)
         if not request.viewport_token:
-            return frames
+            return ViewportFrames(frames, "", digest)
         return ViewportFrames(frames, json.dumps({
             "token": request.viewport_token,
             "slim": slim,
             "original": b64encode(original.tobytes()).decode("ascii"),
             "styled": b64encode(styled.tobytes()).decode("ascii"),
-        }, separators=(",", ":")))
+        }, separators=(",", ":")), digest)
 
 
 class PreviewSignals(QObject):
