@@ -90,7 +90,7 @@ def main():
             assert split > .53, "Compare divider did not drag over WebEngine"
 
             editor_button = look_up("fixPixels")
-            assert editor_button.property("text") == "Edit Color Areas"
+            assert editor_button.property("text") == "Edit Skin…"
             click(window, editor_button)
             QTest.qWait(50)
             assert look_up("colorAreasMode").property("active")
@@ -292,7 +292,7 @@ def main():
             QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, legs)
             assert bridge.correctionCount == 0
             torso = rect.mapToScene(QPoint(int(rect.width() / 2), int(rect.height() / 2))).toPoint()
-            middle_drag(window, torso, QPoint(0, -90))
+            right_drag(window, torso, QPoint(0, -90))
             underside = rect.mapToScene(QPoint(int(rect.width() / 2) - 10, int(rect.height() * .56))).toPoint()
             QTest.mouseMove(window, underside)
             wait_for(lambda: 28 <= fix.property("hit").x() < 36 and 16 <= fix.property("hit").y() < 20,
@@ -301,7 +301,7 @@ def main():
             wait_for(lambda: len(bridge.picker.get_corrections("a_clear_outer.png")) == 1,
                      "Could not save an edit under the torso")
             bridge.undo()
-            middle_drag(window, torso, QPoint(0, 90))
+            right_drag(window, torso, QPoint(0, 90))
             QTest.qWait(100)
             snapshot(window, "viewport-fix-before-hover.png")
             before_hover = window.grabWindow()
@@ -340,21 +340,21 @@ def main():
                      "Individual 3D correction wasn't committed")
             hit = fix.property("hit")
             assert bridge.picker.get_corrections("a_clear_outer.png") == {(int(hit.x()), int(hit.y())): "hair"}
-            QTest.mouseClick(window, Qt.RightButton, Qt.NoModifier, target)
+            QTest.mouseClick(window, Qt.MiddleButton, Qt.NoModifier, target)
             wait_for(lambda: not bridge.picker.get_corrections("a_clear_outer.png"),
-                     "Right-click did not restore automatic classification")
+                     "Middle-click did not restore automatic classification")
             bridge.undo()
             assert bridge.correctionCount == 1
             start = rect.mapToScene(QPoint(int(rect.width() / 2), int(rect.height() / 2))).toPoint()
             QTest.mouseMove(window, start)
             wait_for(lambda: fix.property("hit").x() >= 0, "No model hit before turning")
             facing = fix.property("hit")
-            QTest.mousePress(window, Qt.MiddleButton, Qt.NoModifier, start)
+            QTest.mousePress(window, Qt.RightButton, Qt.NoModifier, start)
             QTest.mouseMove(window, start + QPoint(140, 0), 30)
-            QTest.mouseRelease(window, Qt.MiddleButton, Qt.NoModifier, start + QPoint(140, 0))
+            QTest.mouseRelease(window, Qt.RightButton, Qt.NoModifier, start + QPoint(140, 0))
             QTest.mouseMove(window, start)
             wait_for(lambda: fix.property("hit").x() >= 0 and fix.property("hit") != facing,
-                     "Middle-drag did not rotate the model")
+                     "Right-drag did not rotate the model")
             assert bridge.correctionCount == 1
             assert not look_up("previousPixelSkin").property("visible")
             click(window, look_up("editorCompare"))
@@ -456,10 +456,10 @@ def click(window, item):
     QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, position)
 
 
-def middle_drag(window, start, offset):
-    QTest.mousePress(window, Qt.MiddleButton, Qt.NoModifier, start)
+def right_drag(window, start, offset):
+    QTest.mousePress(window, Qt.RightButton, Qt.NoModifier, start)
     QTest.mouseMove(window, start + offset, 30)
-    QTest.mouseRelease(window, Qt.MiddleButton, Qt.NoModifier, start + offset)
+    QTest.mouseRelease(window, Qt.RightButton, Qt.NoModifier, start + offset)
 
 
 def shade_at_editor(shot, rect, x, y, dpr):

@@ -32,6 +32,32 @@ APP = QApplication.instance() or QApplication([])
 
 
 class StudioTests(unittest.TestCase):
+    def test_close_saves_paint_draft_to_its_original_wardrobe_and_retries_failed_settings(self):
+        bridge = self.bridge
+        original_skin = bridge.current_skin()
+        bridge.openPixels()
+        bridge.setTexturePainting(True)
+        bridge.paintPixel(12, 12, "hair", False)
+        bridge.closeEditor()
+        other = self.root / "other-wardrobe"
+        other.mkdir()
+        synthetic_skin().save(other / original_skin.path.name)
+        bridge.load_source(other)
+        bridge.finishClose()
+        self.assertEqual(bridge.pendingPaintDrafts, 1)
+        self.assertTrue(bridge.savePendingCloseDraft())
+        name = original_skin.path.stem + " painted.png"
+        self.assertTrue((self.source / name).is_file())
+        self.assertFalse((other / name).exists())
+        self.assertEqual(bridge.pendingPaintDrafts, 0)
+
+        bridge.setSplitForMonitor("test-monitor", .6)
+        with patch.object(Path, "replace", side_effect=PermissionError("test denied write")):
+            self.assertFalse(bridge.flushForClose())
+        self.assertTrue(bridge.flushForClose())
+        settings = json.loads(bridge.settings_path.read_text())
+        self.assertEqual(settings["monitorSplits"]["test-monitor"], .6)
+
     def test_only_the_approved_styled_version_is_prepared_for_game_sync(self):
         bridge = self.bridge
         self.wait_preview()
@@ -926,9 +952,9 @@ class StudioTests(unittest.TestCase):
         preview_frame.setProperty("zoom", 1.15)
         from_point = stage.mapToScene(QPoint(150, 150)).toPoint()
         initial_yaw = bridge._yaw
-        QTest.mousePress(window, Qt.LeftButton, Qt.NoModifier, from_point)
+        QTest.mousePress(window, Qt.RightButton, Qt.NoModifier, from_point)
         QTest.mouseMove(window, from_point + QPoint(76, 0), 30)
-        QTest.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, from_point + QPoint(76, 0))
+        QTest.mouseRelease(window, Qt.RightButton, Qt.NoModifier, from_point + QPoint(76, 0))
         camera = bridge._yaw
         self.assertNotEqual(camera, initial_yaw)
         self.assertAlmostEqual(window.property("comparePosition"), .68)
@@ -961,7 +987,7 @@ class StudioTests(unittest.TestCase):
         bridge.setMaskFilter("auto")
         self.assertNotEqual(bridge._editor_image, QImage())
         bridge.setMaskFilter("all")
-        cell(22, 25, 64, Qt.RightButton)
+        cell(22, 25, 64, Qt.MiddleButton)
         self.assertEqual(bridge.correctionCount, 0)
         QTest.keyClick(window, Qt.Key_Z, Qt.ControlModifier)
         self.assertEqual(bridge.correctionCount, 1)

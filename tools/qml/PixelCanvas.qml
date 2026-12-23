@@ -10,6 +10,7 @@ Rectangle {
     property bool panTool: false
     property bool selectTool: false
     property bool matchTool: false
+    property bool rightDragPans: false
     property var atlasGuides: []
     property point firstCell: Qt.point(-1, -1)
     property point lastCell: Qt.point(-1, -1)
@@ -136,11 +137,17 @@ Rectangle {
         }
         onPressed: function(event) {
             previous = Qt.point(event.x, event.y)
-            panning = event.button === Qt.MiddleButton || (canvas.panTool && event.button === Qt.LeftButton)
-            restoring = event.button === Qt.RightButton
+            panning = event.button === (canvas.rightDragPans ? Qt.RightButton : Qt.MiddleButton)
+                      || (canvas.panTool && event.button === Qt.LeftButton)
+            restoring = event.button === (canvas.rightDragPans ? Qt.MiddleButton : Qt.RightButton)
             matching = !panning && !restoring && canvas.matchTool
             selecting = !panning && !restoring && canvas.selectTool
             const p = locate(event.x, event.y)
+            if (canvas.rightDragPans && restoring) {
+                canvas.paintCell(p.x, p.y, true)
+                event.accepted = true
+                return
+            }
             if (selecting) {
                 canvas.firstCell = bounded(p)
                 canvas.lastCell = canvas.firstCell
@@ -157,7 +164,7 @@ Rectangle {
             } else {
                 const p = locate(event.x, event.y)
                 if (selecting) canvas.lastCell = bounded(p)
-                else if (!matching) canvas.paintCell(p.x, p.y, restoring)
+                else if (!matching && !(canvas.rightDragPans && restoring)) canvas.paintCell(p.x, p.y, restoring)
             }
         }
         onReleased: { panning = false; selecting = false; canvas.strokeEnded() }

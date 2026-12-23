@@ -62,17 +62,17 @@ WebEngineView {
         visible: surface.editing
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-        cursorShape: pressedButtons & Qt.MiddleButton ? Qt.ClosedHandCursor : Qt.CrossCursor
+        cursorShape: pressedButtons & (Qt.MiddleButton | Qt.RightButton) ? Qt.ClosedHandCursor : Qt.CrossCursor
         onPressed: function(event) {
-            const pan = event.button === Qt.MiddleButton && (event.modifiers & Qt.ShiftModifier)
-            const action = pan ? "pan" : surface.matchingColor && event.button === Qt.LeftButton ? "match" : "press"
+            const pan = event.button === Qt.RightButton && (event.modifiers & Qt.ShiftModifier)
+            const action = event.button === Qt.MiddleButton ? "restore" : pan ? "pan" : surface.matchingColor && event.button === Qt.LeftButton ? "match" : "press"
             surface.forwardInput(action, event.x, event.y, event.button)
         }
-        onPositionChanged: function(event) { surface.forwardInput("move", event.x, event.y, 0) }
+        onPositionChanged: function(event) { surface.forwardInput("move", event.x, event.y, event.buttons) }
         onReleased: surface.forwardInput("finish", 0, 0, 0)
         onCanceled: surface.forwardInput("finish", 0, 0, 0)
         onExited: surface.forwardInput("leave", 0, 0, 0)
-        onWheel: function(event) { surface.forwardInput("wheel", event.x, event.y, event.angleDelta.y) }
+        onWheel: function(event) { surface.forwardInput("wheel", event.x, event.y, event.angleDelta.y); event.accepted = true }
     }
     QtObject {
         id: host

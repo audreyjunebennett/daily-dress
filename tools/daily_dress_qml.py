@@ -229,6 +229,8 @@ class StudioBridge(QObject):
         self._editor_corrections = {}
         self._texture_drafts = {}
         self._texture_history = {}
+        self._close_draft_keys = []
+        self._settings_save_failed = False
         self._texture_stroke = None
         self._texture_painting = False
         self._texture_color = "#E9A7C8"
@@ -800,6 +802,110 @@ class StudioBridge(QObject):
             return connection.get("profile") or ""
         return ""
 
+    @Property(str, notify=gameApprovalChanged)
+    def gameSyncName(self):
+        return Path(self.gameSyncProfile).name if self.gameSyncProfile else "Not linked"
+
+    @Slot(str, result=float)
+    def splitForMonitor(self, key):
+        values = self.settings.setdefault("monitorSplits", {})
+        value = values.get(key) if isinstance(values, dict) else None
+        return float(value) if isinstance(value, (int, float)) and .4 <= value <= .9 else -1.0
+
+    @Slot(str, float)
+    def setSplitForMonitor(self, key, value):
+        if key:
+            self.settings.setdefault("monitorSplits", {})[key] = max(.45, min(.84, float(value)))
+            self._schedule_save()
+
+    @Slot(str)
+    def clearSplitForMonitor(self, key):
+        self.settings.setdefault("monitorSplits", {}).pop(key, None)
+        self._schedule_save()
+
+    @Property(int, notify=editorChanged)
+    def pendingPaintDrafts(self):
+        return len(self._texture_drafts)
+
+    @Slot()
+    def finishClose(self):
+        self.endPixelStroke()
+        self.endStyleEdit()
+        self._close_draft_keys = list(self._texture_drafts)
+
+    @Slot(result=str)
+    def closeDraftName(self):
+        if not self._close_draft_keys:
+            return ""
+        source, relative = self._close_draft_keys[0]
+        return Path(relative).name
+
+    @Slot(result=bool)
+    def flushForClose(self):
+        self.flush()
+        return not self._settings_save_failed
+
+    @Slot()
+    def discardCloseDraft(self):
+        if self._close_draft_keys:
+            key = self._close_draft_keys.pop(0)
+            self._texture_drafts.pop(key, None)
+            self._texture_history.pop(key, None)
+            self.editorChanged.emit()
+
+    @Slot(result=str)
+    def closeErrorText(self):
+        return self._editor_error or self._status
+
+    @Slot(result=bool)
+    def savePendingCloseDraft(self):
+        if not self._close_draft_keys:
+            return True
+        source, relative = self._close_draft_keys[0]
+        picker = self.picker if source == self.source else PickerState(source, state_directory=self.state_directory)
+        original = dict(picker.looks()).get(relative, {}).get("source", relative)
+        source_path = source / original
+        draft = self._texture_drafts.get((source, relative))
+        if not source_path.is_file() or draft is None:
+            self._editor_error = "Couldn’t find the skin for this paint draft."
+            self.editorChanged.emit()
+            return False
+        number = 1
+        while True:
+            suffix = " painted" if number == 1 else f" painted {number}"
+            path = source_path.with_stem(source_path.stem + suffix).with_suffix(".png")
+            try:
+                with path.open("xb") as stream:
+                    draft.save(stream, format="PNG")
+                break
+            except FileExistsError:
+                number += 1
+            except OSError as error:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                self._editor_error = f"Couldn't save painted skin - {error}"
+                self.editorChanged.emit()
+                return False
+        relative_new = path.relative_to(source).as_posix()
+        try:
+            picker.copy_painted_skin(relative, relative_new, picker.style(relative) or clean_style({}))
+        except OSError as error:
+            path.unlink(missing_ok=True)
+            self._editor_error = f"Couldn't save painted skin - {error}"
+            self.editorChanged.emit()
+            return False
+        self._texture_drafts.pop((source, relative), None)
+        self._texture_history.pop((source, relative), None)
+        self._close_draft_keys.pop(0)
+        self._editor_error = ""
+        if source == self.source:
+            self.all_skins.append(Skin(path, relative_new))
+            self._metadata_saved()
+        self.editorChanged.emit()
+        return True
+
     def _schedule_game_sync(self):
         if self.gameSyncProfile:
             self._game_sync_timer.start(650)
@@ -896,7 +1002,7 @@ class StudioBridge(QObject):
     def flush(self):
         self.endPixelStroke()
         self.endStyleEdit()
-        if self._save_timer.isActive() or self._skin_style_dirty:
+        if self._save_timer.isActive() or self._skin_style_dirty or self._settings_save_failed:
             self._save_timer.stop()
             self._save_settings()
         if self._game_sync_timer.isActive():
@@ -915,8 +1021,10 @@ class StudioBridge(QObject):
             temporary = self.settings_path.with_suffix(".tmp")
             temporary.write_text(json.dumps(self.settings, indent=2), encoding="utf-8")
             temporary.replace(self.settings_path)
+            self._settings_save_failed = False
             self._status = "Saved ✓"
         except OSError:
+            self._settings_save_failed = True
             self._status = "Couldn’t save — check folder access"
             self.statusChanged.emit()
             return False

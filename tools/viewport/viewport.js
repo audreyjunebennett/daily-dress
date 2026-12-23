@@ -417,7 +417,11 @@ function start(host) {
                 return;
             }
             if (action === "orbitStart") {
-                orbitPoint = {x, y};
+                orbitPoint = {x, y, pan: false};
+                return;
+            }
+            if (action === "panStart") {
+                orbitPoint = {x, y, pan: true};
                 return;
             }
             if (action === "finish") {
@@ -448,18 +452,25 @@ function start(host) {
             const hit = pick(x, y);
             if (hit && host.canPaint) host.matchColor(packet.token, hit.x, hit.y, hit.original);
             setHover(x, y);
+        } else if (action === "restore") {
+            endStroke();
+            const hit = pick(x, y);
+            if (hit && host.canPaint) host.paint(packet.token, [hit.y * SIZE + hit.x], true);
+            host.finish(packet.token);
+            setHover(x, y);
         } else if (action === "press" || action === "pan") {
             endStroke();
-            if (button === 4) {
+            if (button === 2 || button === 4) {
                 orbitPoint = {x, y, pan: action === "pan"};
                 clearHover();
-            } else if (host.canPaint && (button === 1 || button === 2)) {
+            } else if (host.canPaint && button === 1) {
                 stroke = {token: packet.token, previous: {x, y},
-                          restore: button === 2, seen: new Set()};
+                          restore: false, seen: new Set()};
                 queueCells(x, y);
                 setHover(x, y);
             }
         } else if (action === "move") {
+            if (orbitPoint && (button & 2) === 0) { orbitPoint = null; endStroke(); }
             if (orbitPoint?.pan) {
                 const units = (camera.top - camera.bottom) / (camera.zoom * Math.max(1, canvas.clientHeight));
                 const shift = new THREE.Vector3(orbitPoint.x - x, y - orbitPoint.y, 0)

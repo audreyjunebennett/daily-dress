@@ -27,6 +27,10 @@ ApplicationWindow {
     onShowMaterialCountsChanged: studio.setMaterialInspection(showMaterialCounts)
     property string viewMode: "Compare"
     property real comparePosition: .5
+    property real mainSplit: .68
+    property bool splitWasDragged: false
+    property string splitMonitorKey: ""
+    property bool allowClose: false
     readonly property string activeWorkspace: studio.editorMode
     property bool assigningCategories: false
     property string assignmentTag: ""
@@ -34,6 +38,31 @@ ApplicationWindow {
     readonly property color assignmentHighlight: "#ecdef8"
     readonly property bool sortingKeysEnabled: studio.hasSkins && !activeWorkspace && !categoryDialog.visible
         && !(activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
+    function monitorKey() {
+        return Math.round(Screen.virtualX) + ":" + Math.round(Screen.virtualY) + ":" + Math.round(Screen.width) + ":" + Math.round(Screen.height)
+    }
+    function refit() {
+        const key = monitorKey()
+        if (key !== splitMonitorKey) {
+            splitMonitorKey = key
+            const saved = studio.splitForMonitor(key)
+            splitWasDragged = saved >= 0
+            mainSplit = saved >= 0 ? saved : Math.max(.52, Math.min(.72, (height - 320) / Math.max(1, height - 24)))
+        }
+        if (!splitWasDragged) mainSplit = Math.max(.52, Math.min(.72, (height - 320) / Math.max(1, height - 24)))
+    }
+    onHeightChanged: Qt.callLater(refit)
+    onWidthChanged: Qt.callLater(refit)
+    onScreenChanged: Qt.callLater(refit)
+    Component.onCompleted: Qt.callLater(refit)
+    onClosing: function(close) {
+        if (allowClose) return
+        close.accepted = false
+        studio.finishClose()
+        if (studio.pendingPaintDrafts > 0) closeDraftDialog.open()
+        else if (studio.flushForClose()) { allowClose = true; close.accepted = true; Qt.callLater(function() { Qt.quit() }) }
+        else closeError.open()
+    }
     function sortSkin(status) {
         carousel.cancelFlick()
         studio.setStatus(status)
@@ -428,11 +457,10 @@ ApplicationWindow {
                 contentItem: Row {
                     spacing: 5
                     Image { source: "icons/eyedropper.svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
-                    Text { text: pickButton.text; color: window.accent; font.pixelSize: 14; font.weight: Font.DemiBold }
+                    Text { text: pickButton.text; color: window.accent; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
                 }
                 SoftTip { text: "Set " + tint.target + " from a pixel on this skin"; visible: parent.hovered }
             }
-            Item { Layout.fillWidth: true }
             Pill {
                 id: wheelButton
                 objectName: "materialColorWheel"
@@ -533,6 +561,7 @@ ApplicationWindow {
             property bool showTexture: false
             property bool viewportFailed: false
             property bool compare: true
+            property bool paintCompare: false
             property real comparePosition: window.comparePosition
             property bool showGuides: true
             property var hiddenParts: []
@@ -552,6 +581,7 @@ ApplicationWindow {
                 if (studio.texturePainting === painting) return
                 editor.tool = "paint"
                 editor.matchNotice = ""
+                if (painting) editor.paintCompare = false
                 studio.setTexturePainting(painting)
             }
             function finishMatch(count) {
@@ -560,6 +590,7 @@ ApplicationWindow {
                               + materialNames[materialKeys.indexOf(material)] + "."
                 matchNoticeTimer.restart()
             }
+            function resetAllFixes() { resetCorrections.all = true; resetCorrections.open() }
             Timer { id: matchNoticeTimer; interval: 4500; onTriggered: editor.matchNotice = "" }
             spacing: 3
             RowLayout {
@@ -575,7 +606,7 @@ ApplicationWindow {
                     spacing: 2
                     Pill {
                         objectName: "colorAreasMode"
-                        text: "Color Areas"
+                        text: "Recolor Areas"
                         active: !studio.texturePainting
                         onClicked: editor.setPaintMode(false)
                     }
@@ -587,7 +618,7 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillWidth: true }
-                Caption { text: studio.selectedName; Layout.minimumWidth: 0; Layout.maximumWidth: 250; elide: Text.ElideRight }
+                    Caption { text: studio.selectedName; Layout.minimumWidth: 0; Layout.maximumWidth: 250; elide: Text.ElideRight }
                 Caption { visible: !studio.samplingColor && !studio.texturePainting; text: studio.correctionCount + " corrected" }
                 Pill {
                     visible: studio.samplingTarget === "hair color" || studio.samplingTarget === "skin tone"
@@ -597,363 +628,279 @@ ApplicationWindow {
                         if (sampled) studio.closeEditor()
                     }
                 }
-                Pill {
-                    objectName: "fixPixels3D"
-                    visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
-                    text: editor.use3D ? "Show texture" : "Show 3D"
-                    active: editor.use3D
-                    onClicked: {
-                        studio.endPixelStroke()
-                        if (editor.tool !== "match") editor.tool = "paint"
-                        editor.showTexture = editor.use3D
-                    }
-                }
-                Pill {
-                    objectName: "editorCompare"
-                    visible: editor.use3D
-                    text: "Compare"; active: editor.compare
-                    onClicked: { studio.endPixelStroke(); editor.compare = !editor.compare }
-                    SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
-                }
-                Pill {
-                    objectName: "pixelZoomOut"; text: "−"; horizontalPadding: 8
-                    enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom > .65 : pixels.zoom > 1
-                    onClicked: editor.use3D ? fixViewport.control("zoom", 1 / 1.5) : pixels.zoomBy(1 / 1.5)
-                    SoftTip { text: "Zoom out"; visible: parent.hovered }
-                }
-                Pill {
-                    objectName: "pixelZoomIn"; text: "+"; horizontalPadding: 8
-                    enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom < 3 : pixels.zoom < 12
-                    onClicked: editor.use3D ? fixViewport.control("zoom", 1.5) : pixels.zoomBy(1.5)
-                    SoftTip { text: "Zoom in"; visible: parent.hovered }
-                }
-                Pill {
-                    objectName: "pixelFit"; text: "Fit"
-                    enabled: !editor.use3D || fixViewport.ready
-                    onClicked: editor.use3D ? fixViewport.control("fit", 0) : pixels.fit()
-                }
             }
             RowLayout {
-                visible: !studio.samplingColor
-                spacing: 3
-                Repeater {
-                    model: studio.texturePainting ? [] : editor.materialNames
-                    delegate: Pill {
-                        required property int index
-                        required property string modelData
-                        text: modelData; horizontalPadding: window.width < 1050 ? 4 : 8; padding: 6
-                        active: editor.material === editor.materialKeys[index]
-                        onClicked: {
-                            editor.material = editor.materialKeys[index]
-                            editor.matchNotice = ""
-                            if (editor.tool !== "match") editor.tool = "paint"
-                        }
-                        contentItem: Row {
-                            spacing: 4
-                            Rectangle { width: 8; height: 8; radius: 4; color: editor.materialColors[index]; anchors.verticalCenter: parent.verticalCenter }
-                            LabelText { text: modelData }
+                visible: true
+                spacing: 8
+                ColumnLayout {
+                    Layout.preferredWidth: 146
+                    Layout.maximumWidth: 160
+                    visible: !studio.samplingColor && !studio.texturePainting
+                    Repeater {
+                        model: ["Hair", "Skin", "Eyes", "Outfit", "Accessories", "Ignore"]
+                        delegate: Pill {
+                            required property string modelData
+                            text: modelData
+                            Layout.fillWidth: true
+                            active: editor.materialNames[editor.materialKeys.indexOf(editor.material)] === modelData
+                            background: Rectangle { radius: 12; color: parent.hovered ? "#f6f1fa" : "#ffffff"; border.color: "#ded4e7" }
+                            onClicked: editor.material = modelData === "Accessories" ? "accessory" : modelData.toLowerCase()
                         }
                     }
-                }
-                Rectangle {
-                    visible: !studio.texturePainting
-                    Layout.preferredWidth: 1; Layout.preferredHeight: 20
-                    Layout.leftMargin: 4; Layout.rightMargin: 4
-                    color: window.line
-                }
-                Pill {
-                    id: matchButton
-                    visible: !studio.texturePainting
-                    objectName: "matchPixelColor"
-                    text: "Match color"
-                    checkable: true
-                    checked: editor.tool === "match"
-                    active: checked
-                    enabled: !editor.use3D || fixViewport.ready
-                    horizontalPadding: 9; padding: 7
-                    onClicked: {
-                        studio.endPixelStroke()
-                        editor.matchNotice = ""
-                        editor.tool = checked ? "match" : "paint"
+                    Pill {
+                        text: "Set all to " + editor.materialNames[editor.materialKeys.indexOf(editor.material)] + "…"
+                        Layout.fillWidth: true
+                        onClicked: assignAll.open()
                     }
-                    background: Rectangle {
-                        radius: height / 2
-                        color: matchButton.checked ? "#ded0f4"
-                             : matchButton.hovered ? "#eee1f8" : "#f7eefc"
-                        border.color: matchButton.checked || matchButton.visualFocus ? window.accent : "#dfcbed"
-                        border.width: matchButton.visualFocus ? 2 : 1
-                    }
-                    contentItem: Row {
-                        spacing: 5
-                        Image {
-                            objectName: "matchWandIcon"
-                            source: "icons/magic-wand.svg"
-                            width: 17; height: 17
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: matchButton.text
-                            color: "#614395"
-                            font.pixelSize: 13; font.weight: Font.DemiBold
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        opacity: matchButton.enabled ? 1 : .45
-                    }
-                    SoftTip {
-                        text: "Pick exact color matches. Click again to return to the brush."
-                        visible: matchButton.hovered
-                    }
-                }
-                Pill {
-                    objectName: "texturePaintColor"
-                    visible: studio.texturePainting
-                    text: studio.textureColor
-                    Accessible.name: "Paint color " + text
-                    onClicked: studio.chooseTextureColor()
-                    contentItem: Row {
-                        spacing: 7
-                        Rectangle {
-                            width: 18; height: 18; radius: 5
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: studio.textureColor
-                            border.color: "#30000000"
-                        }
-                        LabelText { text: studio.textureColor; anchors.verticalCenter: parent.verticalCenter }
-                    }
-                    SoftTip { text: "Choose paint color"; visible: parent.hovered }
-                }
-                Pill {
-                    objectName: "textureEyedropper"
-                    visible: studio.texturePainting
-                    text: "Eyedropper"
-                    active: editor.tool === "sample"
-                    horizontalPadding: 8
-                    contentItem: Row {
-                        spacing: 5
-                        Image {
-                            source: "icons/eyedropper.svg"
-                            width: 16; height: 16
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        LabelText { text: "Eyedropper"; anchors.verticalCenter: parent.verticalCenter }
-                    }
-                    onClicked: {
-                        studio.endPixelStroke()
-                        editor.tool = active ? "paint" : "sample"
-                    }
-                    SoftTip { text: "Pick a paint color from a pixel"; visible: parent.hovered }
-                }
-                Pill {
-                    objectName: "savePaintedSkin"
-                    visible: studio.texturePainting
-                    enabled: studio.hasTextureDraft
-                    text: "Save As New Skin"
-                    active: true
-                    onClicked: studio.saveTextureAs()
-                }
-                Pill {
-                    objectName: "revertPaintedSkin"
-                    visible: studio.texturePainting
-                    enabled: studio.hasTextureDraft
-                    text: "Revert to Original"
-                    onClicked: studio.revertTextureDraft()
-                }
-                Pill {
-                    objectName: "mirrorPixels"
-                    text: "Mirror"; checkable: true; active: checked
-                    horizontalPadding: 8; padding: 7
-                    onToggled: studio.setMirrorPixels(checked)
-                    SoftTip { text: "Mirror brush edits across the character"; visible: parent.hovered }
-                }
-                Rectangle {
-                    id: approvalControl
-                    visible: editor.use3D && !studio.texturePainting
-                    enabled: fixViewport.ready
-                    implicitWidth: approvalButtons.implicitWidth + 6
-                    implicitHeight: approvalButtons.implicitHeight + 6
-                    radius: height / 2
-                    color: window.approveAllAngles ? "#eee3fa" : "#f7eef6"
-                    border.color: window.approveAllAngles ? "#c8afe4" : "#e8d8e7"
-                    Row {
-                        id: approvalButtons
-                        anchors.centerIn: parent
-                        spacing: 1
-                        Pill {
-                            objectName: "approveVisiblePixels"
-                            width: 90
-                            height: 32
-                            padding: 4
-                            text: window.approveAllAngles ? "Approve all" : "Looks good!"
-                            active: window.approveAllAngles
-                            onClicked: fixViewport.queueAction(window.approveAllAngles ? "approveAll" : "approve", 0)
-                            SoftTip {
-                                text: window.approveAllAngles
-                                      ? "Approve " + editor.material + " from all angles on checked parts and layers"
-                                      : "Approve visible " + editor.material + " pixels from this angle"
-                                visible: parent.hovered
-                            }
-                        }
-                        Pill {
-                            id: approvalToggle
-                            objectName: "approvalScopeToggle"
-                            width: 32
-                            height: 32
-                            padding: 0
-                            contentItem: Item {
-                                Image {
-                                    anchors.centerIn: parent
-                                    width: 18; height: 18
-                                    source: "icons/thumbs-up.svg"
-                                    opacity: approvalToggle.enabled ? 1 : .4
-                                }
-                            }
-                            checkable: true
-                            checked: window.approveAllAngles
-                            Accessible.name: "Approve from all angles"
-                            onToggled: window.approveAllAngles = checked
-                            background: Rectangle {
-                                radius: width / 2
-                                color: approvalToggle.checked ? "#d4baef" : "#f3dce5"
-                                border.color: approvalToggle.visualFocus ? window.accent
-                                              : approvalToggle.checked ? "#ad86d5" : "#e8c7d6"
-                                border.width: approvalToggle.visualFocus ? 2 : 1
-                                opacity: approvalToggle.hovered || approvalToggle.checked ? 1 : .8
-                            }
-                            SoftTip {
-                                text: approvalToggle.checked ? "Switch to current angle" : "Switch to all angles"
-                                visible: approvalToggle.hovered
-                            }
-                        }
-                    }
-                }
-                Pill {
-                    objectName: "unapproveVisiblePixels"
-                    visible: editor.use3D && !studio.texturePainting
-                    enabled: fixViewport.ready
-                    text: "Undo approval"
-                    onClicked: fixViewport.queueAction("unapprove", 0)
-                    SoftTip { text: "Remove approval for visible " + editor.material + " pixels"; visible: parent.hovered }
-                }
-                ArmModelPicker {
-                    objectName: "pixelArmModel"
-                    visible: !studio.samplingColor
-                    Layout.preferredWidth: 112
-                }
-                Item { Layout.fillWidth: true }
-            }
-            RowLayout {
-                visible: !studio.samplingColor && !studio.texturePainting
-                Caption { text: "Body shading" }
-                BodyShadingPicker {
-                    objectName: "bodyShadingBase"
-                    Layout.preferredWidth: 215
-                }
-            }
-            RowLayout {
-                visible: studio.texturePainting
-                spacing: 5
-                Pill {
-                    objectName: "textureSkinPalette"
-                    text: "Skin"
-                    active: !editor.showRecentPaintColors
-                    padding: 5; horizontalPadding: 8
-                    onClicked: editor.showRecentPaintColors = false
-                }
-                Pill {
-                    objectName: "textureRecentPalette"
-                    text: "Recent"
-                    active: editor.showRecentPaintColors
-                    padding: 5; horizontalPadding: 8
-                    onClicked: editor.showRecentPaintColors = true
-                }
-                Repeater {
-                    model: editor.showRecentPaintColors ? studio.textureRecentColors : studio.textureSkinColors
-                    delegate: ToolButton {
-                        required property string modelData
-                        objectName: "textureSwatch-" + modelData
-                        implicitWidth: 24; implicitHeight: 24
-                        Accessible.name: "Paint with " + modelData
-                        onClicked: {
-                            studio.setTextureColor(modelData)
-                            editor.tool = "paint"
-                        }
-                        background: Rectangle {
-                            radius: 6
-                            color: parent.modelData
-                            border.color: parent.visualFocus || studio.textureColor === parent.modelData
-                                          ? window.accent : "#30000000"
-                            border.width: parent.visualFocus || studio.textureColor === parent.modelData ? 2 : 1
-                        }
-                        SoftTip { text: parent.modelData; visible: parent.hovered }
-                    }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true
-                PixelNeighbor {
-                    visible: !studio.samplingColor
-                    Layout.preferredWidth: Math.min(124, editor.width * .105); Layout.fillHeight: true
-                    direction: -1; neighbor: studio.pixelNeighbors.previous
-                    onNavigate: editor.navigate(-1)
                 }
                 ColumnLayout {
-                    visible: editor.use3D
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 3
-                    Caption { text: "LAYERS" }
-                    Toggle {
-                        objectName: "baseLayerVisible"
-                        text: "Base"; checked: editor.baseVisible
-                        onToggled: { studio.endPixelStroke(); editor.baseVisible = checked }
+                    Layout.fillWidth: true
+                    spacing: 5
+                    RowLayout {
+                        visible: !studio.samplingColor
+                        Pill {
+                            id: matchButton
+                            visible: !studio.texturePainting
+                            objectName: "matchPixelColor"
+                            text: "Match color"
+                            checkable: true
+                            checked: editor.tool === "match"
+                            active: checked
+                            enabled: !editor.use3D || fixViewport.ready
+                            horizontalPadding: 9; padding: 7
+                            onClicked: {
+                                studio.endPixelStroke()
+                                editor.matchNotice = ""
+                                editor.tool = checked ? "match" : "paint"
+                            }
+                            background: Rectangle {
+                                radius: height / 2
+                                color: matchButton.checked ? "#ded0f4"
+                                     : matchButton.hovered ? "#eee1f8" : "#f7eefc"
+                                border.color: matchButton.checked || matchButton.visualFocus ? window.accent : "#dfcbed"
+                                border.width: matchButton.visualFocus ? 2 : 1
+                            }
+                            contentItem: Row {
+                                spacing: 5
+                                Image {
+                                    objectName: "matchWandIcon"
+                                    source: "icons/magic-wand.svg"
+                                    width: 17; height: 17
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: matchButton.text
+                                    color: "#614395"
+                                    font.pixelSize: 13; font.weight: Font.DemiBold
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                opacity: matchButton.enabled ? 1 : .45
+                            }
+                            SoftTip {
+                                text: "Pick exact color matches. Click again to return to the brush."
+                                visible: matchButton.hovered
+                            }
+                        }
+                        Pill {
+                            objectName: "texturePaintColor"
+                            visible: studio.texturePainting
+                            text: studio.textureColor
+                            onClicked: studio.chooseTextureColor()
+                            contentItem: Row {
+                                spacing: 7
+                                Rectangle { width: 18; height: 18; radius: 5; color: studio.textureColor }
+                                LabelText { text: studio.textureColor }
+                            }
+                        }
+                        Pill {
+                            objectName: "textureEyedropper"
+                            visible: studio.texturePainting
+                            text: "Eyedropper"; active: editor.tool === "sample"
+                            onClicked: editor.tool = active ? "paint" : "sample"
+                        }
+                        Pill {
+                            objectName: "mirrorPixels"
+                            text: "Mirror"; checkable: true; active: checked
+                            background: Rectangle { radius: 14; color: parent.checked ? "#dfd0ed" : "#fff"; border.color: parent.checked ? window.accent : "#ded4e7" }
+                            contentItem: Row {
+                                spacing: 5
+                                Image { source: "icons/mirror.svg"; width: 16; height: 16 }
+                                Text { text: parent.parent.text; color: window.ink }
+                            }
+                            onToggled: studio.setMirrorPixels(checked)
+                        }
                     }
-                    Toggle {
-                        objectName: "outerLayerVisible"
-                        text: "Outer"; checked: editor.outerVisible
-                        onToggled: { studio.endPixelStroke(); editor.outerVisible = checked }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Pill {
+                            objectName: "fixPixels3D"
+                            visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
+                            text: editor.use3D ? "Show texture" : "Show 3D"
+                            active: editor.use3D
+                            onClicked: {
+                                studio.endPixelStroke()
+                                if (editor.tool !== "match") editor.tool = "paint"
+                                editor.showTexture = editor.use3D
+                            }
+                        }
+                        Pill {
+                            objectName: "editorCompare"
+                            visible: editor.use3D
+                            text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
+                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
+                            SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
+                        }
+                        Pill {
+                            objectName: "pixelZoomOut"; text: "−"; horizontalPadding: 8
+                            enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom > .65 : pixels.zoom > 1
+                            onClicked: editor.use3D ? fixViewport.control("zoom", 1 / 1.5) : pixels.zoomBy(1 / 1.5)
+                            SoftTip { text: "Zoom out"; visible: parent.hovered }
+                        }
+                        Pill {
+                            objectName: "pixelZoomIn"; text: "+"; horizontalPadding: 8
+                            enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom < 3 : pixels.zoom < 12
+                            onClicked: editor.use3D ? fixViewport.control("zoom", 1.5) : pixels.zoomBy(1.5)
+                            SoftTip { text: "Zoom in"; visible: parent.hovered }
+                        }
+                        Pill {
+                            objectName: "pixelFit"; text: "Fit"
+                            enabled: !editor.use3D || fixViewport.ready
+                            onClicked: editor.use3D ? fixViewport.control("fit", 0) : pixels.fit()
+                        }
+                        Item { Layout.fillWidth: true }
                     }
-                }
-                PixelCanvas {
-                    id: pixels
-                    visible: !editor.use3D
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    source: studio.editorSource
-                    atlasGuides: editor.showGuides && !studio.samplingColor ? studio.atlasGuides : []
-                    matchTool: editor.tool === "match" || editor.tool === "sample"
-                    panTool: editor.tool === "pan"; selectTool: editor.tool === "select"
-                    onPaintCell: function(x, y, restore) {
-                        if (editor.tool === "sample" && !restore)
-                            studio.sampleTextureColor(x, y, false)
-                        else if (editor.tool === "match" && !restore)
-                            editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
-                        else studio.paintPixel(x, y, editor.material, restore)
+                    RowLayout {
+                        visible: editor.use3D && !studio.texturePainting
+                        Rectangle {
+                            id: approvalControl
+                            visible: editor.use3D && !studio.texturePainting
+                            enabled: fixViewport.ready
+                            implicitWidth: approvalButtons.implicitWidth + 6
+                            implicitHeight: approvalButtons.implicitHeight + 6
+                            radius: height / 2
+                            color: window.approveAllAngles ? "#eee3fa" : "#f7eef6"
+                            border.color: window.approveAllAngles ? "#c8afe4" : "#e8d8e7"
+                            Row {
+                                id: approvalButtons
+                                anchors.centerIn: parent
+                                spacing: 1
+                                Pill {
+                                    objectName: "approveVisiblePixels"
+                                    width: 90
+                                    height: 32
+                                    padding: 4
+                                    text: window.approveAllAngles ? "Approve all" : "Looks good!"
+                                    active: window.approveAllAngles
+                                    onClicked: fixViewport.queueAction(window.approveAllAngles ? "approveAll" : "approve", 0)
+                                    SoftTip {
+                                        text: window.approveAllAngles
+                                              ? "Approve " + editor.material + " from all angles on checked parts and layers"
+                                              : "Approve visible " + editor.material + " pixels from this angle"
+                                        visible: parent.hovered
+                                    }
+                                }
+                                Pill {
+                                    id: approvalToggle
+                                    objectName: "approvalScopeToggle"
+                                    width: 32
+                                    height: 32
+                                    padding: 0
+                                    contentItem: Item {
+                                        Image {
+                                            anchors.centerIn: parent
+                                            width: 18; height: 18
+                                            source: "icons/thumbs-up.svg"
+                                            opacity: approvalToggle.enabled ? 1 : .4
+                                        }
+                                    }
+                                    checkable: true
+                                    checked: window.approveAllAngles
+                                    Accessible.name: "Approve from all angles"
+                                    onToggled: window.approveAllAngles = checked
+                                    background: Rectangle {
+                                        radius: width / 2
+                                        color: approvalToggle.checked ? "#d4baef" : "#f3dce5"
+                                        border.color: approvalToggle.visualFocus ? window.accent
+                                                      : approvalToggle.checked ? "#ad86d5" : "#e8c7d6"
+                                        border.width: approvalToggle.visualFocus ? 2 : 1
+                                        opacity: approvalToggle.hovered || approvalToggle.checked ? 1 : .8
+                                    }
+                                    SoftTip {
+                                        text: approvalToggle.checked ? "Switch to current angle" : "Switch to all angles"
+                                        visible: approvalToggle.hovered
+                                    }
+                                }
+                            }
+                        }
+                        Pill {
+                            objectName: "unapproveVisiblePixels"
+                            visible: editor.use3D && !studio.texturePainting
+                            enabled: fixViewport.ready
+                            text: "Undo approval"
+                            onClicked: fixViewport.queueAction("unapprove", 0)
+                            SoftTip { text: "Remove approval for visible " + editor.material + " pixels"; visible: parent.hovered }
+                        }
+
                     }
-                    onStrokeEnded: studio.endPixelStroke()
-                }
-                Image {
-                    visible: !studio.samplingColor && !editor.use3D
-                    Layout.preferredWidth: Math.min(140, editor.width * .23); Layout.fillHeight: true
-                    source: studio.stageSource; cache: false; smooth: false; fillMode: Image.PreserveAspectFit
-                    SoftTip { text: "Live styled preview"; visible: liveHover.hovered }
-                    HoverHandler { id: liveHover }
-                }
-                Rectangle {
-                    visible: editor.use3D
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    radius: 14
-                    color: "#eee5f5"
-                    ViewportHost {
-                        id: fixViewport
-                        objectName: "fixViewport"
-                        anchors.fill: parent
-                        requested: !studio.samplingColor && !editor.viewportFailed
-                        editing: true
-                        painting: !editor.modalOpen
-                        matchingColor: editor.tool === "match" || editor.tool === "sample"
-                        previewMode: editor.compare ? "Compare" : "Styled"
-                        comparePosition: editor.comparePosition
-                        material: editor.material
-                        layerMode: editor.layerMode
-                        hiddenParts: editor.hiddenParts.join(",")
+                    Rectangle {
+                        visible: studio.texturePainting
+                        Layout.fillWidth: true; Layout.preferredHeight: 38
+                        radius: 13; color: "#f4eff8"
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 4
+                            Pill { objectName: "textureSkinPalette"; text: "Skin"; active: !editor.showRecentPaintColors; onClicked: editor.showRecentPaintColors = false }
+                            Pill { objectName: "textureRecentPalette"; text: "Recent"; active: editor.showRecentPaintColors; onClicked: editor.showRecentPaintColors = true }
+                            Repeater {
+                                model: editor.showRecentPaintColors ? studio.textureRecentColors : studio.textureSkinColors
+                                delegate: ToolButton {
+                                    required property string modelData
+                                    objectName: "textureSwatch-" + modelData
+                                    implicitWidth: 24; implicitHeight: 24
+                                    Accessible.name: "Paint with " + modelData
+                                    onClicked: { studio.setTextureColor(modelData); editor.tool = "paint" }
+                                    background: Rectangle { radius: 6; color: parent.modelData; border.color: studio.textureColor === parent.modelData ? window.accent : "#30000000" }
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        PixelCanvas {
+                            id: pixels
+                            rightDragPans: true
+                            visible: !editor.use3D
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            source: studio.editorSource
+                            panTool: editor.tool === "pan"; selectTool: editor.tool === "select"
+                            atlasGuides: editor.showGuides && !studio.samplingColor ? studio.atlasGuides : []
+                            matchTool: editor.tool === "match" || editor.tool === "sample"
+                            onPaintCell: function(x, y, restore) {
+                                if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
+                                else if (editor.tool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
+                                else if (editor.tool === "match" && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
+                                else studio.paintPixel(x, y, editor.material, restore)
+                            }
+                            onStrokeEnded: studio.endPixelStroke()
+                        }
+                        PixelNeighbor {
+                            visible: !studio.samplingColor
+                            Layout.preferredWidth: 48; Layout.fillHeight: true
+                            direction: -1; neighbor: studio.pixelNeighbors.previous
+                            onNavigate: editor.navigate(-1)
+                        }
+                        ViewportHost {
+                            id: fixViewport
+                            objectName: "fixViewport"
+                            visible: editor.use3D
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            requested: !studio.samplingColor && !editor.viewportFailed
+                            editing: true
+                            painting: !editor.modalOpen
+                            matchingColor: editor.tool === "match" || editor.tool === "sample"
+                            previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
+                            comparePosition: editor.comparePosition
+                            material: editor.material; layerMode: editor.layerMode; hiddenParts: editor.hiddenParts.join(",")
                         onColorMatched: function(count) {
                             if (!studio.texturePainting) editor.finishMatch(count)
                         }
@@ -962,111 +909,76 @@ ApplicationWindow {
                             editor.matchNotice = (approved ? "Approved " : "Unapproved ") + count + (allAngles ? " " : " visible ") + editor.material + " pixels" + (allAngles ? " from all angles." : ".")
                             matchNoticeTimer.restart()
                         }
-                        onFailedChanged: if (failed) editor.viewportFailed = true
-                    }
-                    CompareDivider {
-                        objectName: "editorCompareHandle"
-                        visible: editor.compare && fixViewport.ready
-                        z: 2
-                        fraction: editor.comparePosition
-                        onMoved: function(position) { editor.comparePosition = position }
-                    }
-                    Caption {
-                        visible: !fixViewport.ready
-                        width: parent.width - 20
-                        anchors.centerIn: parent
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
-                        text: "Starting the 3D view…"
-                    }
-                }
-                ColumnLayout {
-                    objectName: "editorBodyParts"
-                    visible: editor.use3D
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: 3
-                    Caption { text: "BODY PARTS" }
-                    Repeater {
-                        model: ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
-                        Toggle {
-                            required property string modelData
-                            objectName: "bodyPart" + modelData
-                            text: modelData; checked: !editor.hiddenParts.includes(modelData)
-                            onToggled: {
-                                studio.endPixelStroke()
-                                editor.hiddenParts = checked ? editor.hiddenParts.filter(part => part !== modelData)
-                                                             : [...editor.hiddenParts, modelData]
+                            onFailedChanged: if (failed) editor.viewportFailed = true
+                            CompareDivider {
+                                objectName: "editorCompareHandle"
+                                visible: editor.use3D && (studio.texturePainting ? editor.paintCompare : editor.compare)
+                                fraction: editor.comparePosition
+                                onMoved: function(position) { editor.comparePosition = position }
+                            }
+                        }
+                        PixelNeighbor {
+                            visible: !studio.samplingColor
+                            Layout.preferredWidth: 48; Layout.fillHeight: true
+                            direction: 1; neighbor: studio.pixelNeighbors.next
+                            onNavigate: editor.navigate(1)
+                        }
+                        ScrollView {
+                            id: editorSideScroll
+                            visible: !studio.samplingColor
+                            objectName: "editorBodyParts"
+                            Layout.preferredWidth: 176; Layout.fillHeight: true
+                            clip: true; contentWidth: availableWidth
+                            ColumnLayout {
+                                width: editorSideScroll.availableWidth; spacing: 5
+                                Caption { text: "LAYERS" }
+                                Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
+                                Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
+                                Caption { text: "Body parts" }
+                                Repeater {
+                                    model: ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
+                                    Toggle { required property string modelData; objectName: "bodyPart" + modelData; text: modelData; checked: !editor.hiddenParts.includes(modelData); onToggled: editor.hiddenParts = checked ? editor.hiddenParts.filter(item => item !== modelData) : [...editor.hiddenParts, modelData] }
+                                }
+                                Pill { text: "Show all"; enabled: editor.hiddenParts.length > 0; onClicked: editor.hiddenParts = [] }
+                                ArmModelPicker { objectName: "pixelArmModel"; Layout.fillWidth: true }
                             }
                         }
                     }
-                    Pill {
-                        text: "Show all"; enabled: editor.hiddenParts.length > 0
-                        horizontalPadding: 5; padding: 5
-                        onClicked: editor.hiddenParts = []
+                    RowLayout {
+                        visible: !studio.samplingColor
+                        spacing: 3
+                        Pill {
+                            objectName: "atlasGuideToggle"
+                            visible: !editor.use3D; text: "Part labels"; horizontalPadding: 8; padding: 6
+                            active: editor.showGuides
+                            onClicked: editor.showGuides = !editor.showGuides
+                        }
+                        Pill { visible: !editor.use3D; text: "Pan"; horizontalPadding: 8; padding: 6; active: editor.tool === "pan"; onClicked: editor.tool = active ? "paint" : "pan" }
+                        Pill { visible: !editor.use3D; text: "Select area"; horizontalPadding: 8; padding: 6; active: editor.tool === "select"; onClicked: editor.tool = active ? "paint" : "select" }
+                        SoftCombo {
+                            visible: !editor.use3D
+                            Layout.preferredWidth: 110
+                            model: ["All masks", ...editor.materialNames, "Automatic only", "Texture only"]
+                            onActivated: studio.setMaskFilter(["all", ...editor.materialKeys, "auto", "none"][currentIndex])
+                            SoftTip { text: "Filter mask colors; white corner marks indicate manual edits"; visible: parent.hovered }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Pill {
+                            objectName: "duplicateLook"
+                            text: "Duplicate look"
+                            visible: !studio.samplingColor && !studio.texturePainting
+                            onClicked: studio.duplicateLook()
+                            SoftTip { text: "Make another editable look from this skin"; visible: parent.hovered }
+                        }
+                        Pill {
+                            visible: !editor.use3D && !studio.texturePainting
+                            text: "Revert area"; horizontalPadding: 6; padding: 6
+                            enabled: pixels.hasSelection && studio.correctionCount > 0
+                            onClicked: { resetCorrections.all = false; resetCorrections.open() }
+                        }
                     }
+                    Caption { text: studio.texturePainting ? "Left-drag to paint · Middle-click restores original · Right-drag pans · Scroll to zoom" : "Mark which pixels change when you style this skin. · Left-drag marks · Middle-click restores automatic · Right-drag rotates · Shift + right-drag pans"; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 }
-                PixelNeighbor {
-                    visible: !studio.samplingColor
-                    Layout.preferredWidth: Math.min(124, editor.width * .105); Layout.fillHeight: true
-                    direction: 1; neighbor: studio.pixelNeighbors.next
-                    onNavigate: editor.navigate(1)
-                }
-            }
-            RowLayout {
-                visible: !studio.samplingColor
-                spacing: 3
-                Pill {
-                    objectName: "atlasGuideToggle"
-                    visible: !editor.use3D; text: "Part labels"; horizontalPadding: 8; padding: 6
-                    active: editor.showGuides
-                    onClicked: editor.showGuides = !editor.showGuides
-                }
-                Pill { visible: !editor.use3D; text: "Pan"; horizontalPadding: 8; padding: 6; active: editor.tool === "pan"; onClicked: editor.tool = active ? "paint" : "pan" }
-                Pill { visible: !editor.use3D; text: "Select area"; horizontalPadding: 8; padding: 6; active: editor.tool === "select"; onClicked: editor.tool = active ? "paint" : "select" }
-                SoftCombo {
-                    visible: !editor.use3D
-                    Layout.preferredWidth: 110
-                    model: ["All masks", ...editor.materialNames, "Automatic only", "Texture only"]
-                    onActivated: studio.setMaskFilter(["all", ...editor.materialKeys, "auto", "none"][currentIndex])
-                    SoftTip { text: "Filter mask colors; white corner marks indicate manual edits"; visible: parent.hovered }
-                }
-                Item { Layout.fillWidth: true }
-                Pill {
-                    objectName: "duplicateLook"
-                    text: "Duplicate look"
-                    visible: !studio.samplingColor && !studio.texturePainting
-                    onClicked: studio.duplicateLook()
-                    SoftTip { text: "Make another editable look from this skin"; visible: parent.hovered }
-                }
-                Pill {
-                    objectName: "setAllPixels"
-                    text: "Set all to " + editor.materialNames[editor.materialKeys.indexOf(editor.material)] + "…"
-                    visible: !studio.samplingColor && !studio.texturePainting
-                    onClicked: assignAll.open()
-                }
-                Pill {
-                    visible: !editor.use3D && !studio.texturePainting
-                    text: "Revert area"; horizontalPadding: 6; padding: 6
-                    enabled: pixels.hasSelection && studio.correctionCount > 0
-                    onClicked: { resetCorrections.all = false; resetCorrections.open() }
-                }
-                Pill {
-                    objectName: "resetAllPixels"; text: "Revert all fixes"; horizontalPadding: 6; padding: 6
-                    visible: !studio.texturePainting
-                    enabled: studio.correctionCount > 0
-                    onClicked: { resetCorrections.all = true; resetCorrections.open() }
-                }
-            }
-            Caption {
-                text: studio.editorError || (studio.samplingColor ? "Click a visible pixel to set the " + studio.samplingTarget + "."
-                       : studio.texturePainting && editor.tool === "sample" ? "Click a pixel to sample its color · Click Eyedropper again to paint"
-                       : studio.texturePainting ? "Left-drag paints · Right-click restores the original color · Save As keeps your edits"
-                       : editor.matchNotice ? editor.matchNotice
-                       : editor.tool === "match" ? "Pick a pixel to mark every exact match on this skin as "
-                                                  + editor.materialNames[editor.materialKeys.indexOf(editor.material)] + "."
-                       : editor.use3D ? "Left-drag marks · Right-click restores auto · Middle-drag rotates · Shift + middle-drag pans · Scroll zooms"
-                       : "Left paints · Right restores auto · Scroll zooms · Middle-drag pans")
-                elide: Text.ElideRight; Layout.fillWidth: true
             }
             Dialog {
                 id: assignAll
@@ -1075,15 +987,7 @@ ApplicationWindow {
                 modal: true
                 standardButtons: Dialog.Ok | Dialog.Cancel
                 LabelText { text: "This replaces material assignments on both layers. You can undo it in one step." }
-                onAccepted: {
-                    const count = studio.setAllPixels(editor.material)
-                    if (count >= 0) {
-                        editor.tool = "paint"
-                        editor.matchNotice = "Assigned " + count + " pixels to "
-                                             + editor.materialNames[editor.materialKeys.indexOf(editor.material)] + "."
-                        matchNoticeTimer.restart()
-                    }
-                }
+                onAccepted: studio.setAllPixels(editor.material)
             }
             Dialog {
                 id: resetCorrections
@@ -1093,12 +997,7 @@ ApplicationWindow {
                 title: all ? "Reset all corrections?" : "Reset selected corrections?"
                 modal: true
                 standardButtons: Dialog.Ok | Dialog.Cancel
-                LabelText { text: "These pixels will return to automatic detection." }
-                onAccepted: {
-                    if (all) studio.resetPixels(0, 0, 63, 63)
-                    else studio.resetPixels(pixels.firstCell.x, pixels.firstCell.y, pixels.lastCell.x, pixels.lastCell.y)
-                    pixels.clearSelection()
-                }
+                onAccepted: studio.resetPixels(0, 0, 63, 63)
             }
         }
     }
@@ -1191,7 +1090,7 @@ ApplicationWindow {
                 }
                 Pill { text: "Save design…"; horizontalPadding: 7; onClicked: designName.open() }
             }
-            Caption { text: studio.editorError || "Paint in the eye band · Right restores reference · Scroll to zoom"; elide: Text.ElideRight; Layout.fillWidth: true }
+            Caption { text: studio.editorError || "Paint in the eye band · Right restores reference · Scroll to zoom"; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
             Dialog {
                 id: designName
                 title: "Name this eye design"
@@ -1203,6 +1102,43 @@ ApplicationWindow {
                 TextField { id: designField; placeholderText: "e.g. Rose sparkle"; maximumLength: 60; onAccepted: designName.accept() }
             }
         }
+    }
+    Dialog {
+        id: closeDraftDialog
+        objectName: "closeDraftDialog"
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        title: "Unsaved Paint Skin draft"
+        standardButtons: Dialog.NoButton
+        closePolicy: Popup.NoAutoClose
+        ColumnLayout {
+            LabelText { text: studio.pendingPaintDrafts ? "Unsaved paint for “" + studio.closeDraftName() + "”. Save it as a new skin or discard it?" : ""; wrapMode: Text.Wrap; Layout.maximumWidth: 390 }
+            LabelText { visible: !!studio.editorError; text: studio.editorError; color: "#ad5275"; wrapMode: Text.Wrap }
+            RowLayout {
+                Pill { text: "Save as new skin"; active: true; onClicked: {
+                    if (studio.savePendingCloseDraft()) {
+                        if (studio.pendingPaintDrafts > 0) closeDraftDialog.open()
+                        else if (studio.flushForClose()) { closeDraftDialog.close(); window.allowClose = true; window.close() }
+                        else closeError.open()
+                    }
+                } }
+                Pill { text: "Discard and close"; onClicked: {
+                    studio.discardCloseDraft()
+                    if (studio.pendingPaintDrafts > 0) closeDraftDialog.open()
+                    else if (studio.flushForClose()) { closeDraftDialog.close(); window.allowClose = true; window.close() }
+                    else closeError.open()
+                } }
+                Pill { text: "Keep editing"; onClicked: closeDraftDialog.close() }
+            }
+        }
+    }
+    Dialog {
+        id: closeError
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        title: "Couldn't save before closing"
+        standardButtons: Dialog.Close
+        LabelText { text: studio.closeErrorText(); wrapMode: Text.Wrap; Layout.maximumWidth: 400 }
     }
     function stepHistory(undo) {
         if (studio.editorMode === "pixels" && workspaceLoader.item && workspaceLoader.item.queueHistory(undo)) return
@@ -1238,15 +1174,22 @@ ApplicationWindow {
             Rectangle { width: 1; height: 28; color: window.line }
             ColumnLayout {
                 spacing: 1; Layout.maximumWidth: 240
-                LabelText { text: studio.wardrobeName; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                LabelText { text: studio.wardrobeName; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
                 Caption { text: studio.wardrobeInfo }
             }
             Pill { text: "Change wardrobe…"; visible: !window.activeWorkspace; onClicked: studio.chooseSource() }
             Pill {
-                text: studio.gameSyncProfile ? "Auto-sync on" : "Connect game sync…"
-                visible: !window.activeWorkspace
-                onClicked: studio.connectGameSync()
-                Accessible.description: studio.gameSyncProfile || "Choose a Minecraft profile once"
+                objectName: "resetAllPixels"
+                text: "Revert all fixes"
+                visible: window.activeWorkspace && studio.editorMode === "pixels" && !studio.texturePainting
+                enabled: studio.correctionCount > 0
+                onClicked: workspaceLoader.item.resetAllFixes()
+            }
+            RowLayout {
+                visible: window.activeWorkspace && studio.texturePainting
+                Layout.alignment: Qt.AlignHCenter
+                Pill { text: "Save as new skin"; enabled: studio.hasTextureDraft; active: true; onClicked: studio.saveTextureAs() }
+                Pill { text: "Revert to original"; enabled: studio.hasTextureDraft; onClicked: studio.revertTextureDraft() }
             }
             Item { Layout.fillWidth: true }
             Caption { text: studio.statusText; color: "#4b826b" }
@@ -1258,9 +1201,12 @@ ApplicationWindow {
     }
 
     ColumnLayout {
-        anchors.fill: parent; anchors.margins: 20; spacing: 16
+        anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 20; anchors.topMargin: 12; anchors.bottomMargin: 12; spacing: 8
         RowLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 18
+            Layout.fillWidth: true; Layout.fillHeight: true
+            Layout.preferredHeight: parent.height * (window.activeWorkspace ? 1 : window.mainSplit)
+            Layout.maximumHeight: parent.height * (window.activeWorkspace ? 1 : window.mainSplit)
+            spacing: 10
             Item {
                 id: stage
                 objectName: "stage"
@@ -1300,6 +1246,7 @@ ApplicationWindow {
                         active: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
                         text: active ? "✓ Available as a shading base" : "Make available as a shading base"
                         padding: 5; horizontalPadding: 8
+                        background: Rectangle { radius: 15; color: parent.hovered ? "#f1eafa" : "#9affffff"; border.color: "#d9cce6" }
                         onClicked: studio.toggleShadingBase()
                         SoftTip {
                             text: parent.active ? "Remove this skin from the Body shading picker"
@@ -1319,9 +1266,12 @@ ApplicationWindow {
                     id: previewFrame
                     readonly property real defaultZoom: 1.16
                     property real zoom: defaultZoom
+                    property real panX: 0
+                    property real panY: 0
                     z: 1
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: 49
+                    anchors.horizontalCenterOffset: panX
+                    y: 49 + panY
                     width: parent.width - 64
                     height: parent.height - y - 49
                     clip: true
@@ -1373,27 +1323,36 @@ ApplicationWindow {
                 }
                 MouseArea {
                     anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
                     property real lastX: 0
+                    property real lastY: 0
+                    property bool panGesture: false
                     cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                     onPressed: function(mouse) {
                         lastX = mouse.x
+                        lastY = mouse.y
+                        panGesture = (mouse.modifiers & Qt.ShiftModifier) !== 0
                         hint.visible = false
-                        gpuPreview.orbit("orbitStart", mouse.x, mouse.y)
+                        gpuPreview.orbit((mouse.modifiers & Qt.ShiftModifier) ? "panStart" : "orbitStart", mouse.x, mouse.y)
                     }
                     onPositionChanged: function(mouse) {
                         if (!pressed) return
                         if (gpuPreview.ready) gpuPreview.orbit("move", mouse.x, mouse.y)
-                        else { studio.rotate((mouse.x - lastX) * .7); lastX = mouse.x }
+                        else if (panGesture) {
+                            previewFrame.panX += mouse.x - lastX
+                            previewFrame.panY += mouse.y - lastY
+                            lastX = mouse.x; lastY = mouse.y
+                        } else { studio.rotate((mouse.x - lastX) * .7); lastX = mouse.x }
                     }
                     onReleased: gpuPreview.orbit("finish", 0, 0)
                     onCanceled: gpuPreview.orbit("finish", 0, 0)
-                    onDoubleClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = previewFrame.defaultZoom }
+                    onDoubleClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = previewFrame.defaultZoom; previewFrame.panX = 0; previewFrame.panY = 0 }
                     onWheel: function(wheel) {
                         previewFrame.zoom = Math.max(.65, Math.min(1.9, previewFrame.zoom + wheel.angleDelta.y / 1200))
                     }
                 }
                 Caption {
-                    id: hint; text: "Drag to turn · Scroll to zoom"
+                    id: hint; text: "Right-drag to turn · Shift + right-drag to pan · Scroll to zoom"
                     anchors.left: stageIdentity.left; anchors.top: stageIdentity.bottom; anchors.topMargin: 6
                     z: 2
                     Timer { interval: 6500; running: true; onTriggered: hint.visible = false }
@@ -1401,19 +1360,19 @@ ApplicationWindow {
                 Pill {
                     text: "Reset view"
                     anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 16
-                    onClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = previewFrame.defaultZoom }
+                    onClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = previewFrame.defaultZoom; previewFrame.panX = 0; previewFrame.panY = 0 }
                 }
                 Pill {
                     id: openPixelsButton
                     objectName: "fixPixels"
-                    text: "Edit Color Areas"
+                    text: "Edit Skin…"
                     active: true
                     visible: studio.hasSkins
                     z: 2
                     anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top
                     anchors.topMargin: 12
                     onClicked: studio.openPixels()
-                    SoftTip { text: "Paint corrections to automatic material detection"; visible: parent.hovered }
+                    SoftTip { text: "Edit skin colors or paint pixels"; visible: parent.hovered }
                 }
                 ArmModelPicker {
                     objectName: "stageArmModel"
@@ -1425,29 +1384,23 @@ ApplicationWindow {
                 Row {
                     z: 2; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 9
                     Repeater {
-                            model: ["Original", "Compare", "Styled"]
+                        model: ["Original", "Compare", "Styled"]
                         delegate: Pill {
                             required property string modelData
                             text: modelData; active: window.viewMode === modelData
                             onClicked: window.viewMode = modelData
                         }
                     }
-                    Pill {
-                        objectName: "approveForGame"
-                        visible: studio.hasSkins && studio.selectedStatus !== "remove"
-                        enabled: !studio.previewBusy && !studio.previewError
-                        active: studio.gameApproval === "approved"
-                        text: active ? "✓ Approved for game"
-                                     : studio.gameApproval === "review" ? "Needs review" : "Approve for game"
-                        onClicked: {
-                            window.viewMode = "Styled"
-                            studio.approveForGame()
-                        }
-                        SoftTip {
-                            text: parent.active ? "Remove this look from game approval" : "Approve the finished Styled look for game rotation"
-                            visible: parent.hovered
-                        }
-                    }
+                }
+                Pill {
+                    objectName: "approveForGame"
+                    visible: studio.hasSkins && studio.selectedStatus !== "remove"
+                    enabled: !studio.previewBusy && !studio.previewError
+                    active: studio.gameApproval === "approved"
+                    text: active ? "Approved for game" : studio.gameApproval === "review" ? "Needs review" : "Approve for game"
+                    anchors.right: parent.right; anchors.rightMargin: 18; anchors.bottom: parent.bottom; anchors.bottomMargin: 9
+                    onClicked: { window.viewMode = "Styled"; studio.approveForGame() }
+                    SoftTip { text: parent.active ? "Remove this look from game approval" : "Approve the finished Styled look for game rotation"; visible: parent.hovered }
                 }
                 Caption {
                     z: 2; anchors.right: parent.right; anchors.rightMargin: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 19
@@ -1559,6 +1512,7 @@ ApplicationWindow {
                                     text: modelData.name
                                     active: window.activeMaterial === modelData.key
                                     padding: 5; horizontalPadding: 7
+                                    background: Rectangle { radius: 11; color: parent.active ? "#eee5f8" : "#fff"; border.color: "#ded4e7" }
                                     onClicked: window.activeMaterial = modelData.key
                                 }
                             }
@@ -1580,11 +1534,36 @@ ApplicationWindow {
             }
         }
 
+        MouseArea {
+            id: mainSplitter
+            objectName: "mainSplitter"
+            visible: !window.activeWorkspace
+            Layout.fillWidth: true
+            Layout.preferredHeight: 10
+            cursorShape: Qt.SplitVCursor
+            property real startY: 0
+            property real startSplit: 0
+            onPressed: function(event) {
+                startY = mapToItem(window.contentItem, event.x, event.y).y
+                startSplit = window.mainSplit
+            }
+            onPositionChanged: function(event) {
+                if (!pressed) return
+                const y = mapToItem(window.contentItem, event.x, event.y).y
+                window.mainSplit = Math.max(.45, Math.min(.73, startSplit + (y - startY) / Math.max(1, parent.height)))
+                window.splitWasDragged = true
+                studio.setSplitForMonitor(window.splitMonitorKey, window.mainSplit)
+            }
+            onDoubleClicked: { window.splitWasDragged = false; studio.clearSplitForMonitor(window.splitMonitorKey); window.refit() }
+            Rectangle { anchors.centerIn: parent; width: 58; height: 3; radius: 2; color: parent.containsMouse ? window.accent : "#d8cce2" }
+            ToolTip.visible: containsMouse
+            ToolTip.text: "Drag to resize · Double-click for Auto fit"
+        }
         Rectangle {
             id: tray
             objectName: "wardrobeTray"
             visible: !window.activeWorkspace
-            Layout.fillWidth: true; Layout.preferredHeight: window.height < 760 ? 242 : 277
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 194
             color: "#fffdfb"; radius: 24; border.color: window.line
             ColumnLayout {
                 anchors.fill: parent; anchors.topMargin: 10; spacing: 2
@@ -1603,6 +1582,12 @@ ApplicationWindow {
                             carousel.forceActiveFocus()
                         }
                         SoftTip { text: "Review all undecided skins · 1 Favorite, 2 Keep, 3 Maybe, 4 Remove"; delay: 550; visible: parent.hovered }
+                    }
+                    Pill {
+                        objectName: "minecraftProfile"
+                        text: "Minecraft profile… " + studio.gameSyncName
+                        visible: !studio.reviewMode
+                        onClicked: studio.connectGameSync()
                     }
                     Caption {
                         objectName: "reviewProgress"
@@ -1708,6 +1693,25 @@ ApplicationWindow {
                     }
                     }
                     }
+                    Menu {
+                        id: moreCategories
+                        parent: moreButton
+                        x: moreButton.width - width
+                        y: -height - 6
+                        background: SoftPopupSurface {}
+                        Repeater {
+                            model: [...(window.assigningCategories ? [] : ["All", "Game approved", "Kept", "Favorites", "Maybe", "Unsorted", "Removed"]), ...studio.categories.map(item => "tag:" + item.key)]
+                            MenuItem {
+                                required property string modelData
+                                text: modelData.startsWith("tag:") ? studio.categories.find(item => item.key === modelData.slice(4))?.name || "" : modelData
+                                onTriggered: {
+                                    if (window.assigningCategories) window.assignmentTag = modelData.startsWith("tag:") ? modelData.slice(4) : ""
+                                    else studio.setFilter(modelData)
+                                }
+                            }
+                        }
+                    }
+                    ToolButton { id: moreButton; objectName: "wardrobeMore"; text: "More"; visible: studio.categories.length > 0; onClicked: moreCategories.open(); background: Rectangle { radius: 9; color: "#fff"; border.color: "#ded4e7" } }
                     Pill { text: "+ Category"; onClicked: categoryDialog.showEditor("", "") }
                     Pill {
                         text: "Rename…"
@@ -1841,7 +1845,7 @@ ApplicationWindow {
                             required property string category
                             required property string thumbnail
                             required property bool isReference
-                            width: 124; height: window.height < 760 ? 146 : 166
+                            height: Math.min(166, Math.max(120, carouselArea.height - 54)); width: Math.round(height * .75)
                             readonly property real distance: Math.abs(x + width / 2 - carousel.contentX - carousel.width / 2)
                             readonly property real edge: Math.min(1, distance / Math.max(1, carousel.width * .47))
                             readonly property bool selected: index === carousel.currentIndex
@@ -1869,9 +1873,9 @@ ApplicationWindow {
                                     border.color: card.selected ? window.accent : card.assigned ? "#c8afe4" : "#eee5f2"
                                     border.width: card.selected ? 2 : 1
                                 }
-                                Image { x: 25; y: 9; width: 74; height: window.height < 760 ? 87 : 107; source: card.thumbnail; fillMode: Image.PreserveAspectFit; smooth: false; mipmap: false }
+                                Image { anchors.horizontalCenter: parent.horizontalCenter; y: 8; width: parent.width * .62; height: card.height * .64; source: card.thumbnail; fillMode: Image.PreserveAspectFit; smooth: false; mipmap: false }
                                 Text {
-                                    x: 10; y: window.height < 760 ? 103 : 123; width: 104; text: card.skinName
+                                    x: 8; y: card.height - 35; width: card.width - 16; text: card.skinName
                                     elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
                                     color: window.ink; font.pixelSize: 12; font.weight: Font.DemiBold
                                 }
