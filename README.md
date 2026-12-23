@@ -4,6 +4,12 @@ Daily Dress targets Fabric 26.4 and uses [Skin Restorer](https://modrinth.com/mo
 After an enabled player sleeps through the night, it chooses another outfit from that player's private
 wardrobe, avoids the previous outfit, and applies it as a server-visible skin.
 
+Assign approved looks to **Pajamas** to make them eligible after a missed night.
+Daily Dress keeps the chosen pajamas through later missed nights and reconnects.
+After a successful sleep, the regular batch resumes. Pajamas stay outside the
+regular batch, including Favorites. An empty pajama pool leaves the current
+outfit in place.
+
 ## In-game commands
 
 - `/dailydress on` and `/dailydress off` — opt in or out

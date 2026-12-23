@@ -6,10 +6,15 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from wardrobe_picker import PickerState, SkinEntry, WardrobePicker, find_visual_duplicates
+from wardrobe_picker import FILTERS, TAGS, PickerState, SkinEntry, WardrobePicker, find_visual_duplicates
 
 
 class WardrobePickerTests(unittest.TestCase):
+    def test_pajamas_is_a_builtin_assignable_and_filterable_category(self):
+        self.assertEqual(TAGS["pajamas"], "Pajamas")
+        self.assertEqual(FILTERS["Pajamas"], "tag:pajamas")
+        self.assertEqual(FILTERS["Favorite pajamas"], "favorite+pajamas")
+
     def test_visual_duplicate_detection_uses_normalized_pixels(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

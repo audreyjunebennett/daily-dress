@@ -31,6 +31,7 @@ TAGS = {
     "dresses": "Dresses",
     "casual": "Casual",
     "seasonal": "Seasonal",
+    "pajamas": "Pajamas",
 }
 
 FILTERS = {
@@ -43,6 +44,8 @@ FILTERS = {
     "Dresses": "tag:dresses",
     "Casual": "tag:casual",
     "Seasonal": "tag:seasonal",
+    "Pajamas": "tag:pajamas",
+    "Favorite pajamas": "favorite+pajamas",
     "Maybe": "maybe",
     "Remove": "remove",
     "Visual duplicates": "duplicates",
@@ -402,7 +405,7 @@ class WardrobePicker(tk.Toplevel):
 
         tag_frame = ttk.LabelFrame(detail, text="Optional outfit type", padding=8)
         tag_frame.pack(fill="x", pady=(0, 8))
-        tag_options = (("Dresses [1]", "dresses"), ("Casual [2]", "casual"), ("Seasonal [3]", "seasonal"), ("Other [0]", "other"))
+        tag_options = (("Dresses [1]", "dresses"), ("Casual [2]", "casual"), ("Seasonal [3]", "seasonal"), ("Pajamas [4]", "pajamas"), ("Other [0]", "other"))
         for index, (label, value) in enumerate(tag_options):
             ttk.Radiobutton(
                 tag_frame,
@@ -718,6 +721,7 @@ class WardrobePicker(tk.Toplevel):
             "1": lambda: self._set_tag_value("dresses"),
             "2": lambda: self._set_tag_value("casual"),
             "3": lambda: self._set_tag_value("seasonal"),
+            "4": lambda: self._set_tag_value("pajamas"),
             "0": lambda: self._set_tag_value("other"),
         }
         action = actions.get(key)

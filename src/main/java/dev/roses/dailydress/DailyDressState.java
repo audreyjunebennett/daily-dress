@@ -22,6 +22,8 @@ public final class DailyDressState {
     public Map<String, OutfitHistory> outfitHistories = new HashMap<>();
     public Map<String, String> activeBatches = new HashMap<>();
     public Map<String, Map<String, FlaggedOutfit>> flaggedOutfits = new HashMap<>();
+    public Map<String, String> pajamaOutfits = new HashMap<>();
+    public Map<String, Boolean> missedNight = new HashMap<>();
 
     public record CachedSkin(String value, String signature) {}
     public record FlaggedOutfit(
@@ -101,6 +103,8 @@ public final class DailyDressState {
         if (outfitHistories == null) outfitHistories = new HashMap<>();
         if (activeBatches == null) activeBatches = new HashMap<>();
         if (flaggedOutfits == null) flaggedOutfits = new HashMap<>();
+        if (pajamaOutfits == null) pajamaOutfits = new HashMap<>();
+        if (missedNight == null) missedNight = new HashMap<>();
 
         outfitHistories.entrySet().removeIf(entry -> entry.getKey() == null || entry.getValue() == null);
         outfitHistories.values().forEach(OutfitHistory::sanitize);

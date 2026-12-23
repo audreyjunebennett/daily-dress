@@ -438,9 +438,11 @@ class SkinStylerApp(tk.Tk):
                 "Dresses",
                 "Casual",
                 "Seasonal",
+                "Pajamas",
                 "Favorite dresses",
                 "Favorite casual",
                 "Favorite seasonal",
+                "Favorite pajamas",
             ),
             state="readonly",
             width=20,
@@ -459,7 +461,7 @@ class SkinStylerApp(tk.Tk):
         tag_box = ttk.Combobox(
             categories,
             textvariable=self.current_tag_var,
-            values=("dresses", "casual", "seasonal", "other"),
+            values=("dresses", "casual", "seasonal", "pajamas", "other"),
             state="readonly",
             width=12,
         )
@@ -804,9 +806,11 @@ class SkinStylerApp(tk.Tk):
             "Dresses": "dresses",
             "Casual": "casual",
             "Seasonal": "seasonal",
+            "Pajamas": "pajamas",
             "Favorite dresses": "favorites+dresses",
             "Favorite casual": "favorites+casual",
             "Favorite seasonal": "favorites+seasonal",
+            "Favorite pajamas": "favorites+pajamas",
         }.get(self.preview_batch_var.get(), "all")
 
     def _path_in_working_set(self, path: Path) -> bool:

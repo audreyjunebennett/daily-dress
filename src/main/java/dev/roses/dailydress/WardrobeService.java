@@ -73,21 +73,60 @@ public final class WardrobeService implements AutoCloseable {
 
     public void dressAfterSleep(ServerPlayer player) {
         if (owner.config().isEnabled(player.getUUID())) {
-            dressRandom(player, true);
+            boolean returningFromPajamas = isInPajamas(player);
+            if (!returningFromPajamas) {
+                state.missedNight.remove(player.getUUID().toString());
+                state.save(statePath, DailyDress.LOGGER);
+            }
+            dressRegularRandom(player, true, returningFromPajamas);
         }
     }
 
+    public void missedNight(ServerPlayer player) {
+        if (!owner.config().isEnabled(player.getUUID())) return;
+        String playerKey = player.getUUID().toString();
+        state.missedNight.put(playerKey, true);
+        if (state.pajamaOutfits.containsKey(playerKey)) {
+            state.save(statePath, DailyDress.LOGGER);
+            return;
+        }
+        List<Path> choices = findSkins(player, "all");
+        choices.removeIf(path -> !hasTag(path, "pajamas") || isFlaggedVersion(player, path));
+        if (!choices.isEmpty()) {
+            Path chosen = choices.get(ThreadLocalRandom.current().nextInt(choices.size()));
+            apply(player, chosen, false, HistoryUpdate.pajamas());
+        } else {
+            state.save(statePath, DailyDress.LOGGER);
+        }
+    }
+
+    public boolean isInPajamas(ServerPlayer player) {
+        return state.pajamaOutfits.containsKey(player.getUUID().toString());
+    }
+
     public void dressNow(ServerPlayer player, boolean afterSleep) {
-        dressRandom(player, afterSleep);
+        if (isInPajamas(player)) {
+            player.sendSystemMessage(styled("You're in pajamas until you sleep.", ChatFormatting.GRAY));
+            return;
+        }
+        dressRegularRandom(player, afterSleep);
     }
 
     public void dressNext(ServerPlayer player) {
+        if (isInPajamas(player)) {
+            player.sendSystemMessage(styled("You’re in pajamas until you sleep.", ChatFormatting.GRAY));
+            return;
+        }
         if (!dressFromHistory(player, true)) {
-            dressRandom(player, false);
+            dressRegularRandom(player, false);
         }
     }
 
     public boolean dressPrevious(ServerPlayer player) {
+        if (isInPajamas(player)) {
+            player.sendSystemMessage(styled("You’re in pajamas until you sleep.", ChatFormatting.GRAY));
+            return false;
+        }
         if (dressFromHistory(player, false)) return true;
         player.sendSystemMessage(styled(
                 "No previous Daily Dress outfit is still available.",
@@ -96,14 +135,19 @@ public final class WardrobeService implements AutoCloseable {
         return false;
     }
 
-    private void dressRandom(ServerPlayer player, boolean afterSleep) {
-        List<Path> choices = findSkins(player);
+    private void dressRegularRandom(ServerPlayer player, boolean afterSleep) {
+        dressRegularRandom(player, afterSleep, false);
+    }
+
+    private void dressRegularRandom(ServerPlayer player, boolean afterSleep, boolean returningFromPajamas) {
+        List<Path> choices = regularSkins(player, activeBatch(player));
         if (choices.isEmpty()) {
             String batch = activeBatch(player);
             String detail = batch.equals("all")
                     ? "any approved looks in your wardrobe"
                     : "any outfits in your active “" + batch + "” batch; use /dailydress batch all to reset it";
             player.sendSystemMessage(styled("Daily Dress could not find " + detail + ".", ChatFormatting.RED));
+            if (returningFromPajamas) clearPajamas(player);
             return;
         }
 
@@ -113,10 +157,13 @@ public final class WardrobeService implements AutoCloseable {
                     "Daily Dress found outfits, but every current version is flagged. Regenerate one or clear its flag from the report.",
                     ChatFormatting.RED
             ));
+            if (returningFromPajamas) clearPajamas(player);
             return;
         }
 
-        String current = currentOutfit(player);
+        String current = returningFromPajamas
+                ? state.pajamaOutfits.get(player.getUUID().toString())
+                : currentOutfit(player);
         if (current != null) {
             choices.removeIf(path -> outfitId(path).equals(current));
         }
@@ -125,16 +172,31 @@ public final class WardrobeService implements AutoCloseable {
                     "Daily Dress could not find a different eligible outfit.",
                     ChatFormatting.GRAY
             ));
+            if (returningFromPajamas) clearPajamas(player);
             return;
         }
 
         Path chosen = choices.get(ThreadLocalRandom.current().nextInt(choices.size()));
+        if (returningFromPajamas) clearPajamas(player);
         apply(player, chosen, afterSleep, HistoryUpdate.record());
+    }
+
+    private void clearPajamas(ServerPlayer player) {
+        String playerKey = player.getUUID().toString();
+        state.pajamaOutfits.remove(playerKey);
+        state.missedNight.remove(playerKey);
+        state.save(statePath, DailyDress.LOGGER);
+    }
+
+    private boolean hasTag(Path path, String tag) {
+        SkinMetadata metadata = metadataFor(path);
+        return metadata != null && metadata.tags != null && metadata.tags.stream()
+                .filter(java.util.Objects::nonNull).anyMatch(value -> value.equalsIgnoreCase(tag));
     }
 
     private boolean dressFromHistory(ServerPlayer player, boolean forward) {
         List<Path> choices = findSkins(player, "all");
-        choices.removeIf(path -> isFlaggedVersion(player, path));
+        choices.removeIf(path -> hasTag(path, "pajamas") || isFlaggedVersion(player, path));
 
         Map<String, Path> pathsById = new java.util.LinkedHashMap<>();
         choices.forEach(path -> pathsById.put(outfitId(path), path));
@@ -193,7 +255,7 @@ public final class WardrobeService implements AutoCloseable {
         state.saveFlagReport(flagReportPath, DailyDress.LOGGER);
         String name = displayName(path);
         DailyDress.LOGGER.info("{} flagged Daily Dress outfit {} ({})", player.getGameProfile().name(), currentId, cleanedNote);
-        dressRandom(player, false);
+        if (!isInPajamas(player)) dressRegularRandom(player, false);
         return Optional.of(name);
     }
 
@@ -207,7 +269,7 @@ public final class WardrobeService implements AutoCloseable {
     }
 
     public int countSkins(ServerPlayer player) {
-        return findSkins(player).size();
+        return regularSkins(player, activeBatch(player)).size();
     }
 
     public int countAllSkins(ServerPlayer player) {
@@ -220,7 +282,7 @@ public final class WardrobeService implements AutoCloseable {
 
     public int setBatch(ServerPlayer player, String requested) {
         String batch = normalizeBatch(requested);
-        int count = findSkins(player, batch).size();
+        int count = regularSkins(player, batch).size();
         if (count == 0 && !batch.equals("all")) return 0;
         state.activeBatches.put(player.getUUID().toString(), batch);
         state.save(statePath, DailyDress.LOGGER);
@@ -247,8 +309,10 @@ public final class WardrobeService implements AutoCloseable {
         return root;
     }
 
-    private List<Path> findSkins(ServerPlayer player) {
-        return findSkins(player, activeBatch(player));
+    private List<Path> regularSkins(ServerPlayer player, String batch) {
+        List<Path> skins = findSkins(player, batch);
+        skins.removeIf(path -> hasTag(path, "pajamas"));
+        return skins;
     }
 
     private List<Path> findSkins(ServerPlayer player, String batch) {
@@ -429,6 +493,8 @@ public final class WardrobeService implements AutoCloseable {
             server.execute(() -> {
                 ServerPlayer current = server.getPlayerList().getPlayer(player.getUUID());
                 if (current == null) return;
+                if (historyUpdate.action() == HistoryAction.PAJAMAS
+                        && (!state.missedNight.containsKey(current.getUUID().toString()) || isInPajamas(current))) return;
                 if (error != null || skin == null || skin.isEmpty()) {
                     DailyDress.LOGGER.error("Could not upload skin {}", chosen, error);
                     current.sendSystemMessage(styled("Daily Dress could not prepare that outfit. MineSkin may be busy; try /dailydress next in a moment.", ChatFormatting.RED));
@@ -460,9 +526,14 @@ public final class WardrobeService implements AutoCloseable {
             SkinService.applySkin(player, new SkinValue("daily_dress", outfitId(chosen), variant, property), true);
             String playerKey = player.getUUID().toString();
             String chosenId = outfitId(chosen);
-            OutfitHistory history = state.outfitHistory(playerKey);
-            if (historyUpdate.action() == HistoryAction.RECORD || !history.activate(historyUpdate.selection())) {
-                history.record(chosenId);
+            if (historyUpdate.action() == HistoryAction.PAJAMAS) {
+                state.pajamaOutfits.put(playerKey, chosenId);
+                state.missedNight.put(playerKey, true);
+            } else {
+                OutfitHistory history = state.outfitHistory(playerKey);
+                if (historyUpdate.action() == HistoryAction.RECORD || !history.activate(historyUpdate.selection())) {
+                    history.record(chosenId);
+                }
             }
             state.lastOutfit.put(playerKey, chosenId);
             state.save(statePath, DailyDress.LOGGER);
@@ -496,7 +567,8 @@ public final class WardrobeService implements AutoCloseable {
 
     private String currentOutfit(ServerPlayer player) {
         String playerKey = player.getUUID().toString();
-        return state.outfitHistory(playerKey).current().orElse(state.lastOutfit.get(playerKey));
+        String pajamas = state.pajamaOutfits.get(playerKey);
+        return pajamas != null ? pajamas : state.outfitHistory(playerKey).current().orElse(state.lastOutfit.get(playerKey));
     }
 
     private static String displayName(Path path) {
@@ -549,7 +621,8 @@ public final class WardrobeService implements AutoCloseable {
     private enum HistoryAction {
         RECORD,
         PREVIOUS,
-        FORWARD
+        FORWARD,
+        PAJAMAS
     }
 
     private record HistoryUpdate(HistoryAction action, OutfitHistory.Selection selection) {
@@ -564,6 +637,11 @@ public final class WardrobeService implements AutoCloseable {
         private static HistoryUpdate forward(OutfitHistory.Selection selection) {
             return new HistoryUpdate(HistoryAction.FORWARD, selection);
         }
+
+        private static HistoryUpdate pajamas() {
+            return new HistoryUpdate(HistoryAction.PAJAMAS, null);
+        }
+
     }
 
     @Override

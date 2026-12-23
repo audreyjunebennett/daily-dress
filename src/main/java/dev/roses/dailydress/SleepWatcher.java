@@ -1,19 +1,23 @@
 package dev.roses.dailydress;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 public final class SleepWatcher {
+    private static final long DAY = 24_000;
+    private static final long NIGHT_START = 12_000;
+
     private final WardrobeService wardrobe;
-    private final Map<ResourceKey<Level>, Snapshot> snapshots = new HashMap<>();
+    private final Set<UUID> awakeDuringNight = new HashSet<>();
+    private final Set<UUID> sleepersBeforeTick = new HashSet<>();
+    private long before;
+    private Long lastTickEnd;
 
     public SleepWatcher(WardrobeService wardrobe) {
         this.wardrobe = wardrobe;
@@ -26,30 +30,46 @@ public final class SleepWatcher {
 
     private void startWorldTick(ServerLevel level) {
         if (!Level.OVERWORLD.equals(level.dimension())) return;
-        List<UUID> sleepers = level.players().stream()
-                .filter(ServerPlayer::isSleeping)
-                .map(ServerPlayer::getUUID)
-                .toList();
-        snapshots.put(level.dimension(), new Snapshot(level.getOverworldClockTime(), sleepers));
+        before = level.getOverworldClockTime();
+        if (lastTickEnd != null && before != lastTickEnd && before != lastTickEnd + 1) {
+            awakeDuringNight.clear();
+        }
+        sleepersBeforeTick.clear();
+        // Vanilla wakes sleepers during the tick that skips the night.
+        for (ServerPlayer player : level.players()) {
+            if (player.isSleeping() && player.getSleepTimer() >= 99) {
+                sleepersBeforeTick.add(player.getUUID());
+            }
+        }
     }
 
     private void endWorldTick(ServerLevel level) {
         if (!Level.OVERWORLD.equals(level.dimension())) return;
-        Snapshot before = snapshots.remove(level.dimension());
-        if (before == null || before.sleepers().isEmpty()) return;
-
         long after = level.getOverworldClockTime();
-        long change = after - before.dayTime();
-        boolean crossedIntoMorning = change > 100
-                && Math.floorDiv(after, 24_000L) > Math.floorDiv(before.dayTime(), 24_000L)
-                && Math.floorMod(after, 24_000L) < 2_000L;
+        Long previous = lastTickEnd;
+        lastTickEnd = after;
+        boolean naturalTick = previous != null && after == previous + 1;
+        boolean dawn = naturalTick && Math.floorMod(after, DAY) == 0;
+        long phaseBefore = Math.floorMod(before, DAY);
+        boolean sleepSkip = phaseBefore >= NIGHT_START && Math.floorMod(after, DAY) < 2_000
+                && Math.floorDiv(after, DAY) > Math.floorDiv(before, DAY)
+                && !sleepersBeforeTick.isEmpty()
+                && level.players().stream().noneMatch(ServerPlayer::isSleeping);
 
-        if (!crossedIntoMorning) return;
-        for (UUID sleeperId : before.sleepers()) {
-            ServerPlayer sleeper = level.getServer().getPlayerList().getPlayer(sleeperId);
-            if (sleeper != null) wardrobe.dressAfterSleep(sleeper);
+        awakeDuringNight.removeIf(id -> level.getPlayerByUUID(id) == null);
+        if (dawn || sleepSkip) {
+            for (ServerPlayer player : level.players()) {
+                UUID id = player.getUUID();
+                if (sleepersBeforeTick.contains(id)) wardrobe.dressAfterSleep(player);
+                else if (awakeDuringNight.contains(id)) wardrobe.missedNight(player);
+            }
+            awakeDuringNight.clear();
+        } else if (naturalTick && Math.floorMod(after, DAY) >= NIGHT_START) {
+            for (ServerPlayer player : level.players()) {
+                if (!player.isSleeping()) awakeDuringNight.add(player.getUUID());
+            }
+        } else if (previous == null || after != previous || Math.floorMod(after, DAY) < NIGHT_START) {
+            awakeDuringNight.clear();
         }
     }
-
-    private record Snapshot(long dayTime, List<UUID> sleepers) {}
 }

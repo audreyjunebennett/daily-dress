@@ -54,4 +54,18 @@ final class DailyDressStateTest {
         assertEquals("legacy.png", reloaded.outfitHistory(PLAYER).current().orElseThrow());
         assertTrue(reloaded.outfitHistory(PLAYER).previousAvailable(Set.of("legacy.png")).isEmpty());
     }
+
+    @Test
+    void pajamaSelectionAndMissedNightSurviveSavingAndReloading() {
+        Path statePath = temporaryDirectory.resolve("state.json");
+        DailyDressState state = new DailyDressState();
+        state.pajamaOutfits.put(PLAYER, "wardrobe/players/pajamas.png");
+        state.missedNight.put(PLAYER, true);
+
+        state.save(statePath, LOGGER);
+        DailyDressState reloaded = DailyDressState.load(statePath, LOGGER);
+
+        assertEquals("wardrobe/players/pajamas.png", reloaded.pajamaOutfits.get(PLAYER));
+        assertTrue(reloaded.missedNight.get(PLAYER));
+    }
 }

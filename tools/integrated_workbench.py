@@ -51,6 +51,7 @@ LIBRARY_FILTERS = (
     "Dresses",
     "Casual",
     "Seasonal",
+    "Pajamas",
 )
 
 
@@ -249,7 +250,7 @@ class IntegratedWorkbench(ttk.Frame):
                 continue
             if selected_filter == "Removed" and status != "remove":
                 continue
-            if selected_filter in ("Dresses", "Casual", "Seasonal") and tag != selected_filter.casefold():
+            if selected_filter in ("Dresses", "Casual", "Seasonal", "Pajamas") and tag != selected_filter.casefold():
                 continue
             visible.append(path)
         return visible
