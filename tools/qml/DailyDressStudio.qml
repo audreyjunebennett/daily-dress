@@ -1877,7 +1877,13 @@ ApplicationWindow {
                                     border.color: card.selected ? window.accent : card.assigned ? "#c8afe4" : "#eee5f2"
                                     border.width: card.selected ? 2 : 1
                                 }
-                                Image { anchors.horizontalCenter: parent.horizontalCenter; y: Math.max(4, card.height * .05); width: parent.width * .64; height: card.height * .60; source: card.thumbnail; fillMode: Image.PreserveAspectFit; smooth: false; mipmap: false }
+                                Image {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: 5; width: parent.width * .76; height: Math.max(1, card.height - 39)
+                                    source: card.thumbnail; fillMode: Image.PreserveAspectFit
+                                    horizontalAlignment: Image.AlignHCenter; verticalAlignment: Image.AlignVCenter
+                                    smooth: false; mipmap: false
+                                }
                                 Text {
                                     x: 5; y: card.height - 29; width: card.width - 10; text: card.skinName
                                     elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
