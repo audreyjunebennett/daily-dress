@@ -564,6 +564,14 @@ ApplicationWindow {
             property bool paintCompare: false
             property real comparePosition: window.comparePosition
             property bool showGuides: true
+            property string paintLayer: "base"
+            property var copyParts: []
+            property bool selectingCopyParts: false
+            property string copyStatus: ""
+            property var bodyParts: ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
+            function toggleCopyPart(name) {
+                copyParts = copyParts.includes(name) ? copyParts.filter(part => part !== name) : [...copyParts, name]
+            }
             property var hiddenParts: []
             property string matchNotice: ""
             property bool showRecentPaintColors: false
@@ -572,7 +580,7 @@ ApplicationWindow {
             property var materialKeys: ["hair", "skin", "eyes", "outfit", "accessory", "ignore"]
             property var materialColors: ["#da5daa", "#f7b580", "#5be2d3", "#59a1eb", "#f6cc52", "#505050"]
             readonly property string skinKey: studio.styleSkinKey
-            onSkinKeyChanged: { if (pixels) pixels.clearSelection(); matchNotice = "" }
+            onSkinKeyChanged: { if (pixels) pixels.clearSelection(); matchNotice = ""; copyParts = []; selectingCopyParts = false; copyStatus = "" }
             function queueHistory(undo) { return use3D && fixViewport.queueAction(undo ? "undo" : "redo", 0) }
             function navigate(step) {
                 if (!use3D || !fixViewport.queueAction("navigate", step)) studio.navigatePixels(step)
@@ -940,7 +948,11 @@ ApplicationWindow {
                                 if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
                                 else if (editor.tool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
                                 else if (editor.tool === "match" && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
-                                else studio.paintPixel(x, y, editor.material, restore)
+                                else if (!studio.texturePainting || studio.atlasGuides.some(guide =>
+                                    guide.outer === (editor.paintLayer === "outer")
+                                    && x >= guide.x && x < guide.x + guide.width
+                                    && y >= guide.y && y < guide.y + guide.height))
+                                    studio.paintPixel(x, y, editor.material, restore)
                             }
                             onStrokeEnded: studio.endPixelStroke()
                         }
@@ -958,6 +970,7 @@ ApplicationWindow {
                             requested: !studio.samplingColor && !editor.viewportFailed
                             editing: true
                             painting: !editor.modalOpen
+                            paintLayer: studio.texturePainting ? editor.paintLayer : ""
                             matchingColor: editor.tool === "match" || editor.tool === "sample"
                             previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
                             comparePosition: editor.comparePosition
@@ -1032,10 +1045,116 @@ ApplicationWindow {
                         Caption { text: "LAYERS" }
                         Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
                         Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
+                        Row {
+                            visible: studio.texturePainting
+                            spacing: 2
+                            Caption { text: "Paint on"; anchors.verticalCenter: parent.verticalCenter }
+                            Repeater {
+                                model: ["Base", "Outer"]
+                                Pill {
+                                    required property string modelData
+                                    text: modelData
+                                    padding: 5; horizontalPadding: 6
+                                    active: editor.paintLayer === modelData.toLowerCase()
+                                    onClicked: {
+                                        studio.endPixelStroke()
+                                        editor.paintLayer = modelData.toLowerCase()
+                                        if (editor.paintLayer === "base") editor.baseVisible = true
+                                        else editor.outerVisible = true
+                                    }
+                                }
+                            }
+                        }
                         Caption { text: "Body parts" }
-                        Repeater {
-                            model: ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
-                            Toggle { required property string modelData; objectName: "bodyPart" + modelData; text: modelData; checked: !editor.hiddenParts.includes(modelData); onToggled: editor.hiddenParts = checked ? editor.hiddenParts.filter(item => item !== modelData) : [...editor.hiddenParts, modelData] }
+                        Item {
+                            id: partRows
+                            Layout.fillWidth: true
+                            implicitHeight: partColumn.implicitHeight
+                            property bool dragVisible: true
+                            property int lastIndex: -1
+                            function visit(index) {
+                                const name = editor.bodyParts[index]
+                                editor.hiddenParts = dragVisible ? editor.hiddenParts.filter(part => part !== name)
+                                    : editor.hiddenParts.includes(name) ? editor.hiddenParts : [...editor.hiddenParts, name]
+                            }
+                            Column {
+                                id: partColumn
+                                width: parent.width
+                                Repeater {
+                                    id: partRepeater
+                                    model: editor.bodyParts
+                                    Toggle {
+                                        required property string modelData
+                                        objectName: "bodyPart" + modelData
+                                        width: partRows.width
+                                        text: modelData
+                                        checked: !editor.hiddenParts.includes(modelData)
+                                        opacity: studio.texturePainting && editor.selectingCopyParts ? .65 : 1
+                                        onToggled: editor.hiddenParts = checked ? editor.hiddenParts.filter(part => part !== modelData) : [...editor.hiddenParts, modelData]
+                                        Rectangle {
+                                            anchors.fill: parent; anchors.margins: 1
+                                            color: "transparent"; radius: 7; border.color: "#b04e9b"
+                                            visible: studio.texturePainting && editor.copyParts.includes(parent.modelData)
+                                        }
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                function indexAt(y) {
+                                    for (let i = 0; i < partRepeater.count; i++) {
+                                        const row = partRepeater.itemAt(i)
+                                        if (y >= row.y && y < row.y + row.height) return i
+                                    }
+                                    return -1
+                                }
+                                onPressed: function(mouse) {
+                                    const index = indexAt(mouse.y)
+                                    if (index < 0) return
+                                    const name = editor.bodyParts[index]
+                                    if (studio.texturePainting && ((mouse.modifiers & Qt.ShiftModifier)
+                                            || (editor.selectingCopyParts && !(mouse.modifiers & Qt.ControlModifier)))) {
+                                        editor.selectingCopyParts = true
+                                        editor.toggleCopyPart(name)
+                                    } else if (mouse.modifiers & Qt.ControlModifier) {
+                                        const alreadySolo = editor.hiddenParts.length === editor.bodyParts.length - 1
+                                            && !editor.hiddenParts.includes(name)
+                                        editor.hiddenParts = alreadySolo ? [] : editor.bodyParts.filter(part => part !== name)
+                                    } else {
+                                        partRows.dragVisible = editor.hiddenParts.includes(name)
+                                        partRows.lastIndex = index
+                                        partRows.visit(index)
+                                    }
+                                }
+                                onPositionChanged: function(mouse) {
+                                    if (!pressed || partRows.lastIndex < 0) return
+                                    const index = indexAt(mouse.y)
+                                    if (index < 0 || index === partRows.lastIndex) return
+                                    const step = index > partRows.lastIndex ? 1 : -1
+                                    for (let i = partRows.lastIndex + step; i !== index + step; i += step)
+                                        partRows.visit(i)
+                                    partRows.lastIndex = index
+                                }
+                                onReleased: partRows.lastIndex = -1
+                                onCanceled: partRows.lastIndex = -1
+                            }
+                        }
+                        Pill {
+                            visible: studio.texturePainting
+                            text: editor.selectingCopyParts ? "Done selecting" : "Select parts to copy"
+                            active: editor.selectingCopyParts
+                            onClicked: editor.selectingCopyParts = !editor.selectingCopyParts
+                        }
+                        Pill {
+                            visible: studio.texturePainting && editor.copyParts.length > 0
+                            text: "Copy from skin…"
+                            onClicked: editor.copyStatus = studio.copyTextureParts(editor.copyParts)
+                        }
+                        Caption {
+                            visible: studio.texturePainting && !!editor.copyStatus
+                            text: editor.copyStatus
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
                         }
                         Pill { text: "Show all"; enabled: editor.hiddenParts.length > 0; onClicked: editor.hiddenParts = [] }
                         ArmModelPicker { objectName: "pixelArmModel"; Layout.fillWidth: true }

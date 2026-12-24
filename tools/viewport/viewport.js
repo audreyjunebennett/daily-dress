@@ -275,7 +275,7 @@ function start(host) {
     // Corrections target visible source texels, so a transparent hat pixel
     // can't take a hit intended for the hair beneath it.
     const pointer = new THREE.Vector2(), raycaster = new THREE.Raycaster();
-    function pick(clientX, clientY) {
+    function pick(clientX, clientY, targetLayer = "") {
         if (!packet) return null;
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height || clientX < rect.left || clientX >= rect.right
@@ -289,13 +289,14 @@ function start(host) {
         raycaster.setFromCamera(pointer, camera);
         for (const hit of raycaster.intersectObjects(player.children, false)) {
             if (!hit.object.visible || !hit.uv || hit.faceIndex == null) continue;
+            if (targetLayer && hit.object.userData.layer !== targetLayer) continue;
             const face = Math.floor(hit.faceIndex / 2);
             const [u, v, w, h] = hit.object.userData.boxes[face];
             // Clamp to the intersected face, not the neighboring atlas tile.
             const x = Math.min(u + w - 1, Math.max(u, Math.floor(hit.uv.x * SIZE)));
             const y = Math.min(v + h - 1, Math.max(v, Math.floor((1 - hit.uv.y) * SIZE)));
             const i = (y * SIZE + x) * 4 + 3;
-            if (sourcePixels[i] >= ALPHA && shownPixels[i] >= ALPHA)
+            if ((targetLayer ? styledPixels[i] >= ALPHA : sourcePixels[i] >= ALPHA && shownPixels[i] >= ALPHA))
                 return {x, y, face, mesh: hit.object, original: shownPixels === sourcePixels};
         }
         return null;
@@ -350,7 +351,7 @@ function start(host) {
         const cells = [];
         for (let i = 1; i <= steps; i++) {
             const hit = pick(previous.x + (x - previous.x) * i / steps,
-                             previous.y + (y - previous.y) * i / steps);
+                             previous.y + (y - previous.y) * i / steps, host.paintLayer);
             if (!hit) continue;
             const key = hit.y * SIZE + hit.x;
             if (stroke.seen.has(key)) continue;
@@ -454,7 +455,7 @@ function start(host) {
             setHover(x, y);
         } else if (action === "restore") {
             endStroke();
-            const hit = pick(x, y);
+            const hit = pick(x, y, host.paintLayer);
             if (hit && host.canPaint) host.paint(packet.token, [hit.y * SIZE + hit.x], true);
             host.finish(packet.token);
             setHover(x, y);

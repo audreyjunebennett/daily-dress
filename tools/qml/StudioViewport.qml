@@ -9,6 +9,7 @@ WebEngineView {
     property bool editing: false
     property bool idleAnimation: false
     property bool painting: true
+    property string paintLayer: ""
     property string material: "hair"
     property string layerMode: "visible"
     property string hiddenParts: ""
@@ -88,6 +89,7 @@ WebEngineView {
         property real wipe: surface.comparePosition
         property bool editable: surface.editing
         property bool idleAnimation: surface.idleAnimation
+        property string paintLayer: surface.paintLayer
         property bool canPaint: surface.painting
         property string layer: surface.layerMode
         property string hiddenParts: surface.hiddenParts

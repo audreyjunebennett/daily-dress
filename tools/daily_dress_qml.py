@@ -1507,6 +1507,45 @@ class StudioBridge(QObject):
         if color.isValid():
             self.setTextureColor(color.name())
 
+    @Slot("QStringList", result=str)
+    def copyTextureParts(self, names):
+        if not self.texturePainting or self._editor_texture is None or not names:
+            return ""
+        path, _ = QFileDialog.getOpenFileName(
+            None, "Choose a donor skin", str(self.source), "Minecraft skins (*.png)"
+        )
+        if not path:
+            return ""
+        try:
+            with Image.open(path) as source:
+                donor, _ = normalize_skin(source)
+        except (OSError, ValueError) as error:
+            return f"Couldn’t open the donor skin — {error}"
+
+        entry = next((skin for skin in self.all_skins if skin.path == Path(path)), None)
+        donor_model = self.picker.model(entry.relative) if entry else "auto"
+        donor_slim = resolve_skin_model(donor, donor_model) == "slim"
+        target_slim = resolve_skin_model(self._editor_texture, self.selectedArmModel) == "slim"
+        if donor_slim != target_slim and any(name.endswith(" arm") for name in names):
+            return "The skins use different arm widths. Match their arm models or copy without arms."
+
+        self.endPixelStroke()
+        key = (self.source, self._editor_relative)
+        previous = self._texture_drafts.get(key)
+        current = previous if previous is not None else self._editor_texture
+        draft = current.copy()
+        for name, base, outer, width, depth, height in player_uv_parts(target_slim):
+            if name in names:
+                for origin in (base, outer):
+                    for box in cuboid_face_boxes(origin, width, depth, height).values():
+                        draft.paste(donor.crop(box), box)
+        if draft.tobytes() != current.tobytes():
+            self._texture_drafts[key] = draft
+            self._record_texture_edit(key, previous)
+            self._redraw_pixels()
+            self._refresh_preview()
+        return ""
+
     @Slot()
     def revertTextureDraft(self):
         self.endPixelStroke()
@@ -1713,9 +1752,10 @@ class StudioBridge(QObject):
             changed = False
             for point in points:
                 original = self._editor_texture.getpixel(point)
-                if original[3] < 48:
+                alpha = draft.getpixel(point)[3]
+                if not restore and alpha < 48:
                     continue
-                color = original if restore else (*paint[:3], original[3])
+                color = original if restore else (*paint[:3], alpha)
                 if draft.getpixel(point) != color:
                     draft.putpixel(point, color)
                     changed = True
