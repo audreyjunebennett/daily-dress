@@ -626,6 +626,142 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillWidth: true }
+                RowLayout {
+                    visible: !studio.samplingColor
+                    Pill {
+                        id: matchButton
+                        visible: !studio.texturePainting
+                        objectName: "matchPixelColor"
+                        text: "Match color"
+                        checkable: true
+                        checked: editor.tool === "match"
+                        active: checked
+                        enabled: !editor.use3D || fixViewport.ready
+                        horizontalPadding: 9; padding: 7
+                        onClicked: {
+                            studio.endPixelStroke()
+                            editor.matchNotice = ""
+                            editor.tool = checked ? "match" : "paint"
+                        }
+                        background: Rectangle {
+                            radius: height / 2
+                            color: matchButton.checked ? "#ded0f4"
+                                 : matchButton.hovered ? "#eee1f8" : "#f7eefc"
+                            border.color: matchButton.checked || matchButton.visualFocus ? window.accent : "#dfcbed"
+                            border.width: matchButton.visualFocus ? 2 : 1
+                        }
+                        contentItem: Row {
+                            spacing: 5
+                            Image {
+                                objectName: "matchWandIcon"
+                                source: "icons/magic-wand.svg"
+                                width: 17; height: 17
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: matchButton.text
+                                color: "#614395"
+                                font.pixelSize: 13; font.weight: Font.DemiBold
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            opacity: matchButton.enabled ? 1 : .45
+                        }
+                        SoftTip {
+                            text: "Pick exact color matches. Click again to return to the brush."
+                            visible: matchButton.hovered
+                        }
+                    }
+                    Pill {
+                        objectName: "texturePaintColor"
+                        visible: studio.texturePainting
+                        text: studio.textureColor
+                        onClicked: studio.chooseTextureColor()
+                        contentItem: Row {
+                            spacing: 7
+                            Rectangle { width: 18; height: 18; radius: 5; color: studio.textureColor }
+                            LabelText { text: studio.textureColor }
+                        }
+                    }
+                    Pill {
+                        objectName: "textureEyedropper"
+                        visible: studio.texturePainting
+                        text: "Eyedropper"; active: editor.tool === "sample"
+                        onClicked: editor.tool = active ? "paint" : "sample"
+                    }
+                    Pill {
+                        objectName: "mirrorPixels"
+                        text: "Mirror"; checkable: true; active: checked
+                        background: Rectangle { radius: 14; color: parent.checked ? "#dfd0ed" : "#fff"; border.color: parent.checked ? window.accent : "#ded4e7" }
+                        contentItem: Row {
+                            spacing: 5
+                            Image { source: "icons/mirror.svg"; width: 16; height: 16 }
+                            Text { text: parent.parent.text; color: window.ink }
+                        }
+                        onToggled: studio.setMirrorPixels(checked)
+                    }
+                    Rectangle {
+                        id: approvalControl
+                        visible: editor.use3D && !studio.texturePainting
+                        enabled: fixViewport.ready
+                        implicitWidth: approvalButtons.implicitWidth + 6
+                        implicitHeight: approvalButtons.implicitHeight + 6
+                        radius: height / 2
+                        color: window.approveAllAngles ? "#eee3fa" : "#f7eef6"
+                        border.color: window.approveAllAngles ? "#c8afe4" : "#e8d8e7"
+                        Row {
+                            id: approvalButtons
+                            anchors.centerIn: parent
+                            spacing: 1
+                            Pill {
+                                objectName: "approveVisiblePixels"
+                                width: 90
+                                height: 32
+                                padding: 4
+                                text: window.approveAllAngles ? "Approve all" : "Looks good!"
+                                active: window.approveAllAngles
+                                onClicked: fixViewport.queueAction(window.approveAllAngles ? "approveAll" : "approve", 0)
+                                SoftTip {
+                                    text: window.approveAllAngles
+                                          ? "Approve " + editor.material + " from all angles on checked parts and layers"
+                                          : "Approve visible " + editor.material + " pixels from this angle"
+                                    visible: parent.hovered
+                                }
+                            }
+                            Pill {
+                                id: approvalToggle
+                                objectName: "approvalScopeToggle"
+                                width: 32
+                                height: 32
+                                padding: 0
+                                contentItem: Item {
+                                    Image {
+                                        anchors.centerIn: parent
+                                        width: 18; height: 18
+                                        source: "icons/thumbs-up.svg"
+                                        opacity: approvalToggle.enabled ? 1 : .4
+                                    }
+                                }
+                                checkable: true
+                                checked: window.approveAllAngles
+                                Accessible.name: "Approve from all angles"
+                                onToggled: window.approveAllAngles = checked
+                                background: Rectangle {
+                                    radius: width / 2
+                                    color: approvalToggle.checked ? "#d4baef" : "#f3dce5"
+                                    border.color: approvalToggle.visualFocus ? window.accent
+                                                  : approvalToggle.checked ? "#ad86d5" : "#e8c7d6"
+                                    border.width: approvalToggle.visualFocus ? 2 : 1
+                                    opacity: approvalToggle.hovered || approvalToggle.checked ? 1 : .8
+                                }
+                                SoftTip {
+                                    text: approvalToggle.checked ? "Switch to current angle" : "Switch to all angles"
+                                    visible: approvalToggle.hovered
+                                }
+                            }
+                        }
+                    }
+                }
+                Item { Layout.fillWidth: true }
                     Caption { text: studio.selectedName; Layout.minimumWidth: 0; Layout.maximumWidth: 250; elide: Text.ElideRight }
                 Caption { visible: !studio.samplingColor && !studio.texturePainting; text: studio.correctionCount + " corrected" }
                 Pill {
@@ -664,142 +800,6 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 5
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        visible: !studio.samplingColor
-                        Pill {
-                            id: matchButton
-                            visible: !studio.texturePainting
-                            objectName: "matchPixelColor"
-                            text: "Match color"
-                            checkable: true
-                            checked: editor.tool === "match"
-                            active: checked
-                            enabled: !editor.use3D || fixViewport.ready
-                            horizontalPadding: 9; padding: 7
-                            onClicked: {
-                                studio.endPixelStroke()
-                                editor.matchNotice = ""
-                                editor.tool = checked ? "match" : "paint"
-                            }
-                            background: Rectangle {
-                                radius: height / 2
-                                color: matchButton.checked ? "#ded0f4"
-                                     : matchButton.hovered ? "#eee1f8" : "#f7eefc"
-                                border.color: matchButton.checked || matchButton.visualFocus ? window.accent : "#dfcbed"
-                                border.width: matchButton.visualFocus ? 2 : 1
-                            }
-                            contentItem: Row {
-                                spacing: 5
-                                Image {
-                                    objectName: "matchWandIcon"
-                                    source: "icons/magic-wand.svg"
-                                    width: 17; height: 17
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                                Text {
-                                    text: matchButton.text
-                                    color: "#614395"
-                                    font.pixelSize: 13; font.weight: Font.DemiBold
-                                    anchors.verticalCenter: parent.verticalCenter
-                                }
-                                opacity: matchButton.enabled ? 1 : .45
-                            }
-                            SoftTip {
-                                text: "Pick exact color matches. Click again to return to the brush."
-                                visible: matchButton.hovered
-                            }
-                        }
-                        Pill {
-                            objectName: "texturePaintColor"
-                            visible: studio.texturePainting
-                            text: studio.textureColor
-                            onClicked: studio.chooseTextureColor()
-                            contentItem: Row {
-                                spacing: 7
-                                Rectangle { width: 18; height: 18; radius: 5; color: studio.textureColor }
-                                LabelText { text: studio.textureColor }
-                            }
-                        }
-                        Pill {
-                            objectName: "textureEyedropper"
-                            visible: studio.texturePainting
-                            text: "Eyedropper"; active: editor.tool === "sample"
-                            onClicked: editor.tool = active ? "paint" : "sample"
-                        }
-                        Pill {
-                            objectName: "mirrorPixels"
-                            text: "Mirror"; checkable: true; active: checked
-                            background: Rectangle { radius: 14; color: parent.checked ? "#dfd0ed" : "#fff"; border.color: parent.checked ? window.accent : "#ded4e7" }
-                            contentItem: Row {
-                                spacing: 5
-                                Image { source: "icons/mirror.svg"; width: 16; height: 16 }
-                                Text { text: parent.parent.text; color: window.ink }
-                            }
-                            onToggled: studio.setMirrorPixels(checked)
-                        }
-                        Rectangle {
-                            id: approvalControl
-                            visible: editor.use3D && !studio.texturePainting
-                            enabled: fixViewport.ready
-                            implicitWidth: approvalButtons.implicitWidth + 6
-                            implicitHeight: approvalButtons.implicitHeight + 6
-                            radius: height / 2
-                            color: window.approveAllAngles ? "#eee3fa" : "#f7eef6"
-                            border.color: window.approveAllAngles ? "#c8afe4" : "#e8d8e7"
-                            Row {
-                                id: approvalButtons
-                                anchors.centerIn: parent
-                                spacing: 1
-                                Pill {
-                                    objectName: "approveVisiblePixels"
-                                    width: 90
-                                    height: 32
-                                    padding: 4
-                                    text: window.approveAllAngles ? "Approve all" : "Looks good!"
-                                    active: window.approveAllAngles
-                                    onClicked: fixViewport.queueAction(window.approveAllAngles ? "approveAll" : "approve", 0)
-                                    SoftTip {
-                                        text: window.approveAllAngles
-                                              ? "Approve " + editor.material + " from all angles on checked parts and layers"
-                                              : "Approve visible " + editor.material + " pixels from this angle"
-                                        visible: parent.hovered
-                                    }
-                                }
-                                Pill {
-                                    id: approvalToggle
-                                    objectName: "approvalScopeToggle"
-                                    width: 32
-                                    height: 32
-                                    padding: 0
-                                    contentItem: Item {
-                                        Image {
-                                            anchors.centerIn: parent
-                                            width: 18; height: 18
-                                            source: "icons/thumbs-up.svg"
-                                            opacity: approvalToggle.enabled ? 1 : .4
-                                        }
-                                    }
-                                    checkable: true
-                                    checked: window.approveAllAngles
-                                    Accessible.name: "Approve from all angles"
-                                    onToggled: window.approveAllAngles = checked
-                                    background: Rectangle {
-                                        radius: width / 2
-                                        color: approvalToggle.checked ? "#d4baef" : "#f3dce5"
-                                        border.color: approvalToggle.visualFocus ? window.accent
-                                                      : approvalToggle.checked ? "#ad86d5" : "#e8c7d6"
-                                        border.width: approvalToggle.visualFocus ? 2 : 1
-                                        opacity: approvalToggle.hovered || approvalToggle.checked ? 1 : .8
-                                    }
-                                    SoftTip {
-                                        text: approvalToggle.checked ? "Switch to current angle" : "Switch to all angles"
-                                        visible: approvalToggle.hovered
-                                    }
-                                }
-                            }
-                        }
-                    }
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
                         Pill {
@@ -860,12 +860,16 @@ ApplicationWindow {
                     Rectangle {
                         visible: studio.texturePainting
                         Layout.alignment: Qt.AlignHCenter
-                        implicitWidth: paintPalette.implicitWidth + 12; Layout.preferredHeight: 38
+                        readonly property int swatchSlots: Math.max(studio.textureSkinColors.length,
+                                                                     studio.textureRecentColors.length)
+                        implicitWidth: paletteToggle.implicitWidth + 12 + swatchSlots * 28
+                        implicitHeight: Math.max(paletteToggle.implicitHeight, 24) + 8
                         radius: 13; color: "#eae1f3"
                         RowLayout {
-                            id: paintPalette
-                            anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 4
+                            anchors.fill: parent; anchors.margins: 4
+                            anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 4
                             Rectangle {
+                                id: paletteToggle
                                 implicitWidth: paletteModes.implicitWidth + 6
                                 implicitHeight: paletteModes.implicitHeight + 4
                                 radius: height / 2; color: "#e1d5ee"
