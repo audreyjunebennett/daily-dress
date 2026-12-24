@@ -823,44 +823,33 @@ ApplicationWindow {
                     spacing: 5
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        Rectangle {
-                            visible: viewButtons.implicitWidth > 0
-                            implicitWidth: viewButtons.implicitWidth + 6
-                            implicitHeight: viewButtons.implicitHeight + 4
-                            radius: height / 2
-                            color: "#f5f1f7"; border.color: "#e5dbec"
-                            Row {
-                                id: viewButtons
-                                anchors.centerIn: parent
-                                Pill {
-                                    objectName: "fixPixels3D"
-                                    visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
-                                    text: editor.use3D ? "Show texture" : "Show 3D"
-                                    active: !editor.use3D
-                                    background: Rectangle {
-                                        radius: height / 2
-                                        color: parent.active ? "#fff" : parent.hovered ? "#f9f5fc" : "transparent"
-                                        border.color: parent.visualFocus ? window.accent : "transparent"
-                                    }
-                                    onClicked: {
-                                        studio.endPixelStroke()
-                                        if (editor.tool !== "match") editor.tool = "paint"
-                                        editor.showTexture = editor.use3D
-                                    }
-                                }
-                                Pill {
-                                    objectName: "editorCompare"
-                                    visible: editor.use3D
-                                    text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
-                                    background: Rectangle {
-                                        radius: height / 2
-                                        color: parent.active ? "#fff" : parent.hovered ? "#f9f5fc" : "transparent"
-                                        border.color: parent.visualFocus ? window.accent : "transparent"
-                                    }
-                                    onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
-                                    SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
-                                }
+                        Pill {
+                            objectName: "fixPixels3D"
+                            visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
+                            text: editor.use3D ? "Show texture" : "Show 3D"
+                            active: !editor.use3D
+                            background: Rectangle {
+                                radius: height / 2
+                                color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
+                                border.color: parent.visualFocus ? window.accent : "#ded4e7"
                             }
+                            onClicked: {
+                                studio.endPixelStroke()
+                                if (editor.tool !== "match") editor.tool = "paint"
+                                editor.showTexture = editor.use3D
+                            }
+                        }
+                        Pill {
+                            objectName: "editorCompare"
+                            visible: editor.use3D
+                            text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
+                            background: Rectangle {
+                                radius: height / 2
+                                color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
+                                border.color: parent.visualFocus ? window.accent : "#ded4e7"
+                            }
+                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
+                            SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
                         }
                         Rectangle {
                             implicitWidth: zoomButtons.implicitWidth + 6
