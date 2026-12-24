@@ -594,6 +594,7 @@ ApplicationWindow {
             Timer { id: matchNoticeTimer; interval: 4500; onTriggered: editor.matchNotice = "" }
             spacing: 3
             RowLayout {
+                Layout.fillWidth: true
                 Layout.rightMargin: 28
                 LabelText {
                     objectName: "pixelWorkspaceTitle"
@@ -602,6 +603,7 @@ ApplicationWindow {
                     font.bold: true
                 }
                 Rectangle {
+                    id: editorModeSwitch
                     visible: !studio.samplingColor
                     implicitWidth: editorModes.implicitWidth + 6
                     implicitHeight: editorModes.implicitHeight + 4
@@ -625,8 +627,13 @@ ApplicationWindow {
                             }
                     }
                 }
-                Item { Layout.fillWidth: true }
+                Item {
+                    visible: !studio.samplingColor
+                    Layout.preferredWidth: Math.max(0, editorControlsColumn.x + editorControlsColumn.width / 2
+                                                    - topEditorTools.implicitWidth / 2 - editorModeSwitch.width - 10)
+                }
                 RowLayout {
+                    id: topEditorTools
                     visible: !studio.samplingColor
                     Pill {
                         id: matchButton
@@ -798,6 +805,7 @@ ApplicationWindow {
                     }
                 }
                 ColumnLayout {
+                    id: editorControlsColumn
                     Layout.fillWidth: true
                     spacing: 5
                     RowLayout {
