@@ -601,20 +601,28 @@ ApplicationWindow {
                     text: "Pick " + studio.samplingTarget
                     font.bold: true
                 }
-                Row {
+                Rectangle {
                     visible: !studio.samplingColor
-                    spacing: 2
-                    Pill {
-                        objectName: "colorAreasMode"
-                        text: "Recolor Areas"
-                        active: !studio.texturePainting
-                        onClicked: editor.setPaintMode(false)
-                    }
-                    Pill {
-                        objectName: "paintSkinMode"
-                        text: "Paint Skin"
-                        active: studio.texturePainting
-                        onClicked: editor.setPaintMode(true)
+                    implicitWidth: editorModes.implicitWidth + 6
+                    implicitHeight: editorModes.implicitHeight + 4
+                    radius: height / 2; color: "#f5f1f7"; border.color: "#e5dbec"
+                    Row {
+                        id: editorModes
+                        anchors.centerIn: parent
+                            Pill {
+                                objectName: "colorAreasMode"
+                                text: "Recolor Areas"
+                                active: !studio.texturePainting
+                                background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" }
+                                onClicked: editor.setPaintMode(false)
+                            }
+                            Pill {
+                                objectName: "paintSkinMode"
+                                text: "Paint Skin"
+                                active: studio.texturePainting
+                                background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" }
+                                onClicked: editor.setPaintMode(true)
+                            }
                     }
                 }
                 Item { Layout.fillWidth: true }
@@ -657,6 +665,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 5
                     RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
                         visible: !studio.samplingColor
                         Pill {
                             id: matchButton
@@ -729,48 +738,6 @@ ApplicationWindow {
                             }
                             onToggled: studio.setMirrorPixels(checked)
                         }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Pill {
-                            objectName: "fixPixels3D"
-                            visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
-                            text: editor.use3D ? "Show texture" : "Show 3D"
-                            active: editor.use3D
-                            onClicked: {
-                                studio.endPixelStroke()
-                                if (editor.tool !== "match") editor.tool = "paint"
-                                editor.showTexture = editor.use3D
-                            }
-                        }
-                        Pill {
-                            objectName: "editorCompare"
-                            visible: editor.use3D
-                            text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
-                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
-                            SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
-                        }
-                        Pill {
-                            objectName: "pixelZoomOut"; text: "−"; horizontalPadding: 8
-                            enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom > .65 : pixels.zoom > 1
-                            onClicked: editor.use3D ? fixViewport.control("zoom", 1 / 1.5) : pixels.zoomBy(1 / 1.5)
-                            SoftTip { text: "Zoom out"; visible: parent.hovered }
-                        }
-                        Pill {
-                            objectName: "pixelZoomIn"; text: "+"; horizontalPadding: 8
-                            enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom < 3 : pixels.zoom < 12
-                            onClicked: editor.use3D ? fixViewport.control("zoom", 1.5) : pixels.zoomBy(1.5)
-                            SoftTip { text: "Zoom in"; visible: parent.hovered }
-                        }
-                        Pill {
-                            objectName: "pixelFit"; text: "Fit"
-                            enabled: !editor.use3D || fixViewport.ready
-                            onClicked: editor.use3D ? fixViewport.control("fit", 0) : pixels.fit()
-                        }
-                        Item { Layout.fillWidth: true }
-                    }
-                    RowLayout {
-                        visible: editor.use3D && !studio.texturePainting
                         Rectangle {
                             id: approvalControl
                             visible: editor.use3D && !studio.texturePainting
@@ -832,24 +799,83 @@ ApplicationWindow {
                                 }
                             }
                         }
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Pill {
+                            objectName: "fixPixels3D"
+                            visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
+                            text: editor.use3D ? "Show texture" : "Show 3D"
+                            active: editor.use3D
+                            onClicked: {
+                                studio.endPixelStroke()
+                                if (editor.tool !== "match") editor.tool = "paint"
+                                editor.showTexture = editor.use3D
+                            }
+                        }
+                        Pill {
+                            objectName: "editorCompare"
+                            visible: editor.use3D
+                            text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
+                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
+                            SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
+                        }
+                        Rectangle {
+                            implicitWidth: zoomButtons.implicitWidth + 6
+                            implicitHeight: zoomButtons.implicitHeight + 4
+                            radius: height / 2
+                            color: "#f7f2fb"; border.color: "#ded4e7"
+                            Row {
+                                id: zoomButtons
+                                anchors.centerIn: parent
+                                Pill {
+                                    objectName: "pixelZoomOut"; text: "−"; horizontalPadding: 8
+                                    enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom > .65 : pixels.zoom > 1
+                                    onClicked: editor.use3D ? fixViewport.control("zoom", 1 / 1.5) : pixels.zoomBy(1 / 1.5)
+                                    SoftTip { text: "Zoom out"; visible: parent.hovered }
+                                }
+                                Pill {
+                                    objectName: "pixelZoomIn"; text: "+"; horizontalPadding: 8
+                                    enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom < 3 : pixels.zoom < 12
+                                    onClicked: editor.use3D ? fixViewport.control("zoom", 1.5) : pixels.zoomBy(1.5)
+                                    SoftTip { text: "Zoom in"; visible: parent.hovered }
+                                }
+                                Pill {
+                                    objectName: "pixelFit"; text: "Fit"
+                                    enabled: !editor.use3D || fixViewport.ready
+                                    onClicked: editor.use3D ? fixViewport.control("fit", 0) : pixels.fit()
+                                }
+                            }
+                        }
                         Pill {
                             objectName: "unapproveVisiblePixels"
                             visible: editor.use3D && !studio.texturePainting
                             enabled: fixViewport.ready
-                            text: "Undo approval"
+                            text: "Undo Approval"
+                            background: Rectangle { radius: 14; color: parent.hovered ? "#f6effa" : "#fff"; border.color: "#ded4e7" }
                             onClicked: fixViewport.queueAction("unapprove", 0)
                             SoftTip { text: "Remove approval for visible " + editor.material + " pixels"; visible: parent.hovered }
                         }
-
                     }
                     Rectangle {
                         visible: studio.texturePainting
-                        Layout.fillWidth: true; Layout.preferredHeight: 38
-                        radius: 13; color: "#f4eff8"
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: paintPalette.implicitWidth + 12; Layout.preferredHeight: 38
+                        radius: 13; color: "#eae1f3"
                         RowLayout {
+                            id: paintPalette
                             anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 4
-                            Pill { objectName: "textureSkinPalette"; text: "Skin"; active: !editor.showRecentPaintColors; onClicked: editor.showRecentPaintColors = false }
-                            Pill { objectName: "textureRecentPalette"; text: "Recent"; active: editor.showRecentPaintColors; onClicked: editor.showRecentPaintColors = true }
+                            Rectangle {
+                                implicitWidth: paletteModes.implicitWidth + 6
+                                implicitHeight: paletteModes.implicitHeight + 4
+                                radius: height / 2; color: "#e1d5ee"
+                                Row {
+                                    id: paletteModes
+                                    anchors.centerIn: parent
+                                    Pill { objectName: "textureSkinPalette"; text: "Skin"; active: !editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = false }
+                                    Pill { objectName: "textureRecentPalette"; text: "Recent"; active: editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = true }
+                                }
+                            }
                             Repeater {
                                 model: editor.showRecentPaintColors ? studio.textureRecentColors : studio.textureSkinColors
                                 delegate: ToolButton {
@@ -923,26 +949,7 @@ ApplicationWindow {
                             direction: 1; neighbor: studio.pixelNeighbors.next
                             onNavigate: editor.navigate(1)
                         }
-                        ScrollView {
-                            id: editorSideScroll
-                            visible: !studio.samplingColor
-                            objectName: "editorBodyParts"
-                            Layout.preferredWidth: 176; Layout.fillHeight: true
-                            clip: true; contentWidth: availableWidth
-                            ColumnLayout {
-                                width: editorSideScroll.availableWidth; spacing: 5
-                                Caption { text: "LAYERS" }
-                                Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
-                                Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
-                                Caption { text: "Body parts" }
-                                Repeater {
-                                    model: ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
-                                    Toggle { required property string modelData; objectName: "bodyPart" + modelData; text: modelData; checked: !editor.hiddenParts.includes(modelData); onToggled: editor.hiddenParts = checked ? editor.hiddenParts.filter(item => item !== modelData) : [...editor.hiddenParts, modelData] }
-                                }
-                                Pill { text: "Show all"; enabled: editor.hiddenParts.length > 0; onClicked: editor.hiddenParts = [] }
-                                ArmModelPicker { objectName: "pixelArmModel"; Layout.fillWidth: true }
-                            }
-                        }
+
                     }
                     RowLayout {
                         visible: !studio.samplingColor
@@ -977,7 +984,27 @@ ApplicationWindow {
                             onClicked: { resetCorrections.all = false; resetCorrections.open() }
                         }
                     }
-                    Caption { text: studio.texturePainting ? "Left-drag to paint · Middle-click restores original · Right-drag pans · Scroll to zoom" : "Mark which pixels change when you style this skin. · Left-drag marks · Middle-click restores automatic · Right-drag rotates · Shift + right-drag pans"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                    Caption { text: studio.texturePainting ? "Left-drag to paint · Middle-click restores original · " + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans") + " · Scroll to zoom" : "Mark which pixels change when you style this skin. · Left-drag marks · Middle-click restores automatic · Right-drag rotates · Shift + right-drag pans"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                }
+                ScrollView {
+                    id: editorSideScroll
+                    visible: !studio.samplingColor
+                    objectName: "editorBodyParts"
+                    Layout.preferredWidth: 176; Layout.fillHeight: true
+                    clip: true; contentWidth: availableWidth
+                    ColumnLayout {
+                        width: editorSideScroll.availableWidth; spacing: 5
+                        Caption { text: "LAYERS" }
+                        Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
+                        Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
+                        Caption { text: "Body parts" }
+                        Repeater {
+                            model: ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
+                            Toggle { required property string modelData; objectName: "bodyPart" + modelData; text: modelData; checked: !editor.hiddenParts.includes(modelData); onToggled: editor.hiddenParts = checked ? editor.hiddenParts.filter(item => item !== modelData) : [...editor.hiddenParts, modelData] }
+                        }
+                        Pill { text: "Show all"; enabled: editor.hiddenParts.length > 0; onClicked: editor.hiddenParts = [] }
+                        ArmModelPicker { objectName: "pixelArmModel"; Layout.fillWidth: true }
+                    }
                 }
             }
             Dialog {
@@ -1337,7 +1364,7 @@ ApplicationWindow {
                     }
                     onPositionChanged: function(mouse) {
                         if (!pressed) return
-                        if (gpuPreview.ready) gpuPreview.orbit("move", mouse.x, mouse.y)
+                        if (gpuPreview.ready) gpuPreview.orbit("move", mouse.x, mouse.y, mouse.buttons)
                         else if (panGesture) {
                             previewFrame.panX += mouse.x - lastX
                             previewFrame.panY += mouse.y - lastY
@@ -1661,7 +1688,7 @@ ApplicationWindow {
                     TextField {
                         objectName: "wardrobeSearch"
                         Layout.preferredWidth: window.width < 1150 ? 128 : 184
-                        placeholderText: "Search skins…"; selectByMouse: true
+                        placeholderTextColor: "#8d8198"; placeholderText: "Search skins…"; selectByMouse: true
                         onTextEdited: studio.setSearch(text)
                         background: Rectangle { radius: 15; color: "#f5f1f7"; border.color: parent.activeFocus ? window.accent : "transparent" }
                     }

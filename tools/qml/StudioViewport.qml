@@ -62,7 +62,7 @@ WebEngineView {
         visible: surface.editing
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-        cursorShape: pressedButtons & (Qt.MiddleButton | Qt.RightButton) ? Qt.ClosedHandCursor : Qt.CrossCursor
+        cursorShape: pressedButtons & Qt.RightButton ? Qt.ClosedHandCursor : Qt.CrossCursor
         onPressed: function(event) {
             const pan = event.button === Qt.RightButton && (event.modifiers & Qt.ShiftModifier)
             const action = event.button === Qt.MiddleButton ? "restore" : pan ? "pan" : surface.matchingColor && event.button === Qt.LeftButton ? "match" : "press"

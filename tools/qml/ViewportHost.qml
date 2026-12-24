@@ -21,8 +21,8 @@ Item {
     function control(action, factor) {
         if (loader.item) loader.item.forwardInput(action, 0, 0, factor)
     }
-    function orbit(action, x, y) {
-        if (ready) loader.item.forwardInput(action, x, y, 0)
+    function orbit(action, x, y, buttons) {
+        if (ready) loader.item.forwardInput(action, x, y, buttons || 0)
     }
     function queueAction(action, value) {
         if (!ready) return false
