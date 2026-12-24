@@ -1845,7 +1845,11 @@ ApplicationWindow {
                             required property string category
                             required property string thumbnail
                             required property bool isReference
-                            height: Math.min(166, Math.max(120, carouselArea.height - 54)); width: Math.round(height * .75)
+                            // Let the cards use the tray's available height in both
+                            // directions. The old 120px floor clipped names when the
+                            // tray was short, while the 166px ceiling made cards barely
+                            // respond when the splitter gave the tray more room.
+                            height: Math.min(220, Math.max(70, carouselArea.height - 34)); width: Math.round(height * .75)
                             readonly property real distance: Math.abs(x + width / 2 - carousel.contentX - carousel.width / 2)
                             readonly property real edge: Math.min(1, distance / Math.max(1, carousel.width * .47))
                             readonly property bool selected: index === carousel.currentIndex
@@ -1873,22 +1877,22 @@ ApplicationWindow {
                                     border.color: card.selected ? window.accent : card.assigned ? "#c8afe4" : "#eee5f2"
                                     border.width: card.selected ? 2 : 1
                                 }
-                                Image { anchors.horizontalCenter: parent.horizontalCenter; y: 8; width: parent.width * .62; height: card.height * .64; source: card.thumbnail; fillMode: Image.PreserveAspectFit; smooth: false; mipmap: false }
+                                Image { anchors.horizontalCenter: parent.horizontalCenter; y: Math.max(4, card.height * .05); width: parent.width * .64; height: card.height * .60; source: card.thumbnail; fillMode: Image.PreserveAspectFit; smooth: false; mipmap: false }
                                 Text {
-                                    x: 8; y: card.height - 35; width: card.width - 16; text: card.skinName
+                                    x: 5; y: card.height - 29; width: card.width - 10; text: card.skinName
                                     elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
-                                    color: window.ink; font.pixelSize: 12; font.weight: Font.DemiBold
+                                    color: window.ink; font.pixelSize: Math.max(10, Math.min(12, card.height * .075)); font.weight: Font.DemiBold
                                 }
                                 Text {
-                                    x: 99; y: 8
+                                    anchors.right: parent.right; anchors.rightMargin: 8; y: 6
                                     text: ({"favorite":"♥", "keep":"✓", "maybe":"?", "remove":"×"})[card.skinStatus] || ""
                                     opacity: text ? 1 : 0
                                     Behavior on opacity { NumberAnimation { duration: 120 } }
                                     color: card.skinStatus === "favorite" ? "#c55b86" : card.skinStatus === "keep" ? "#4b826b" : window.muted
-                                    font.pixelSize: 17
+                                    font.pixelSize: Math.max(11, Math.min(17, card.height * .095))
                                 }
-                                Text { x: 9; y: 8; visible: card.isReference; text: "✦"; color: window.accent; font.pixelSize: 16 }
-                                Text { x: 9; y: 28; visible: card.assigned; text: "✓"; color: window.accent; font.pixelSize: 15 }
+                                Text { x: 7; y: 5; visible: card.isReference; text: "✦"; color: window.accent; font.pixelSize: Math.max(11, Math.min(16, card.height * .09)) }
+                                Text { x: 7; y: 23; visible: card.assigned; text: "✓"; color: window.accent; font.pixelSize: 13 }
                                 HoverHandler { id: hover }
                                 SoftTip { text: card.skinFilename; delay: 650; visible: hover.hovered && !carousel.moving }
                                 TapHandler {
