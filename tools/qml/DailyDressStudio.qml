@@ -682,6 +682,10 @@ ApplicationWindow {
                         objectName: "texturePaintColor"
                         visible: studio.texturePainting
                         text: studio.textureColor
+                        background: Rectangle {
+                            radius: 14; color: parent.hovered ? "#f6effa" : "#fff"
+                            border.color: parent.visualFocus ? window.accent : "#ded4e7"
+                        }
                         onClicked: studio.chooseTextureColor()
                         contentItem: Row {
                             spacing: 7
@@ -693,6 +697,15 @@ ApplicationWindow {
                         objectName: "textureEyedropper"
                         visible: studio.texturePainting
                         text: "Eyedropper"; active: editor.tool === "sample"
+                        background: Rectangle {
+                            radius: 14; color: parent.active ? "#dfd0ed" : parent.hovered ? "#f6effa" : "#fff"
+                            border.color: parent.active || parent.visualFocus ? window.accent : "#ded4e7"
+                        }
+                        contentItem: Row {
+                            spacing: 5
+                            Image { source: "icons/eyedropper.svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
+                            LabelText { text: "Eyedropper"; anchors.verticalCenter: parent.verticalCenter }
+                        }
                         onClicked: editor.tool = active ? "paint" : "sample"
                     }
                     Pill {
@@ -810,23 +823,44 @@ ApplicationWindow {
                     spacing: 5
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        Pill {
-                            objectName: "fixPixels3D"
-                            visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
-                            text: editor.use3D ? "Show texture" : "Show 3D"
-                            active: editor.use3D
-                            onClicked: {
-                                studio.endPixelStroke()
-                                if (editor.tool !== "match") editor.tool = "paint"
-                                editor.showTexture = editor.use3D
+                        Rectangle {
+                            visible: viewButtons.implicitWidth > 0
+                            implicitWidth: viewButtons.implicitWidth + 6
+                            implicitHeight: viewButtons.implicitHeight + 4
+                            radius: height / 2
+                            color: "#f5f1f7"; border.color: "#e5dbec"
+                            Row {
+                                id: viewButtons
+                                anchors.centerIn: parent
+                                Pill {
+                                    objectName: "fixPixels3D"
+                                    visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
+                                    text: editor.use3D ? "Show texture" : "Show 3D"
+                                    active: !editor.use3D
+                                    background: Rectangle {
+                                        radius: height / 2
+                                        color: parent.active ? "#fff" : parent.hovered ? "#f9f5fc" : "transparent"
+                                        border.color: parent.visualFocus ? window.accent : "transparent"
+                                    }
+                                    onClicked: {
+                                        studio.endPixelStroke()
+                                        if (editor.tool !== "match") editor.tool = "paint"
+                                        editor.showTexture = editor.use3D
+                                    }
+                                }
+                                Pill {
+                                    objectName: "editorCompare"
+                                    visible: editor.use3D
+                                    text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
+                                    background: Rectangle {
+                                        radius: height / 2
+                                        color: parent.active ? "#fff" : parent.hovered ? "#f9f5fc" : "transparent"
+                                        border.color: parent.visualFocus ? window.accent : "transparent"
+                                    }
+                                    onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
+                                    SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
+                                }
                             }
-                        }
-                        Pill {
-                            objectName: "editorCompare"
-                            visible: editor.use3D
-                            text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
-                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
-                            SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
                         }
                         Rectangle {
                             implicitWidth: zoomButtons.implicitWidth + 6
