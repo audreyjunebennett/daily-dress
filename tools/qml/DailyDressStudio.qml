@@ -1147,8 +1147,16 @@ ApplicationWindow {
                         }
                         Pill {
                             visible: studio.texturePainting && editor.copyParts.length > 0
-                            text: "Copy from skin…"
-                            onClicked: editor.copyStatus = studio.copyTextureParts(editor.copyParts)
+                            text: "Copy selected parts"
+                            onClicked: {
+                                editor.copyStatus = studio.copyTextureParts(editor.copyParts)
+                                editor.selectingCopyParts = false
+                            }
+                        }
+                        Pill {
+                            visible: studio.texturePainting && studio.copiedTexturePartCount > 0
+                            text: "Paste parts (" + studio.copiedTexturePartCount + ")"
+                            onClicked: editor.copyStatus = studio.pasteTextureParts()
                         }
                         Caption {
                             visible: studio.texturePainting && !!editor.copyStatus

@@ -228,6 +228,7 @@ class StudioBridge(QObject):
         self._editor_filter = "all"
         self._editor_corrections = {}
         self._texture_drafts = {}
+        self._copied_texture_parts = None
         self._texture_history = {}
         self._close_draft_keys = []
         self._settings_save_failed = False
@@ -1507,24 +1508,27 @@ class StudioBridge(QObject):
         if color.isValid():
             self.setTextureColor(color.name())
 
+    @Property(int, notify=editorChanged)
+    def copiedTexturePartCount(self):
+        return len(self._copied_texture_parts[2]) if self._copied_texture_parts else 0
+
     @Slot("QStringList", result=str)
     def copyTextureParts(self, names):
         if not self.texturePainting or self._editor_texture is None or not names:
             return ""
-        path, _ = QFileDialog.getOpenFileName(
-            None, "Choose a donor skin", str(self.source), "Minecraft skins (*.png)"
-        )
-        if not path:
-            return ""
-        try:
-            with Image.open(path) as source:
-                donor, _ = normalize_skin(source)
-        except (OSError, ValueError) as error:
-            return f"Couldn’t open the donor skin — {error}"
+        self.endPixelStroke()
+        key = (self.source, self._editor_relative)
+        donor = self._texture_drafts.get(key, self._editor_texture)
+        donor_slim = resolve_skin_model(self._editor_texture, self.selectedArmModel) == "slim"
+        self._copied_texture_parts = (donor.copy(), donor_slim, tuple(names))
+        self.editorChanged.emit()
+        return "Copied. Open another skin in Paint Skin to paste."
 
-        entry = next((skin for skin in self.all_skins if skin.path == Path(path)), None)
-        donor_model = self.picker.model(entry.relative) if entry else "auto"
-        donor_slim = resolve_skin_model(donor, donor_model) == "slim"
+    @Slot(result=str)
+    def pasteTextureParts(self):
+        if not self.texturePainting or self._editor_texture is None or not self._copied_texture_parts:
+            return ""
+        donor, donor_slim, names = self._copied_texture_parts
         target_slim = resolve_skin_model(self._editor_texture, self.selectedArmModel) == "slim"
         if donor_slim != target_slim and any(name.endswith(" arm") for name in names):
             return "The skins use different arm widths. Match their arm models or copy without arms."
