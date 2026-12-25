@@ -1523,7 +1523,7 @@ class StudioBridge(QObject):
         donor_slim = resolve_skin_model(self._editor_texture, self.selectedArmModel) == "slim"
         self._copied_texture_parts = (donor.copy(), donor_slim, tuple(names))
         self.editorChanged.emit()
-        return "Copied. Open another skin in Paint Skin to paste."
+        return "Ready to paste in Paint Skin."
 
     @Slot(result=str)
     def pasteTextureParts(self):

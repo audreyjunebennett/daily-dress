@@ -1067,7 +1067,7 @@ ApplicationWindow {
                     Layout.preferredWidth: 176; Layout.fillHeight: true
                     clip: true; contentWidth: availableWidth
                     ColumnLayout {
-                        width: editorSideScroll.availableWidth; spacing: 5
+                        width: editorSideScroll.availableWidth; spacing: window.height < 760 ? 2 : 4
                         Caption { text: "LAYERS" }
                         Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
                         Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
