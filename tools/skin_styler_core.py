@@ -1631,6 +1631,24 @@ def detect_skin_mask(
     return mask
 
 
+def skin_shade_transfer(samples, target):
+    """Shift the palette toward a new tone while retaining RGB shade differences."""
+    centers = tuple(statistics.median(channel) for channel in zip(*samples))
+    maxima = tuple(map(max, zip(*samples)))
+    minima = tuple(map(min, zip(*samples)))
+    highlights = tuple(min(1.0, (255 - tone) / max(1, high - center))
+                       for tone, high, center in zip(target, maxima, centers))
+    shadows = tuple(min(1.0, tone / max(1, center - low))
+                    for tone, low, center in zip(target, minima, centers))
+
+    def transfer(rgb):
+        offsets = (value - center for value, center in zip(rgb, centers))
+        return tuple(round(max(0, min(255, tone + offset * (light if offset >= 0 else dark))))
+                     for tone, offset, light, dark in zip(target, offsets, highlights, shadows))
+
+    return transfer
+
+
 def recolor_skin_tone(
     skin: Image.Image,
     target: RGB,
@@ -1648,26 +1666,10 @@ def recolor_skin_tone(
     if not mask:
         return result, mask
 
-    def brightness(rgb: RGB) -> float:
-        red, green, blue = rgb
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-    # Pale skin can have the same red channel in every shade. Measure all
-    # three channels so variations in green and blue still carry the shading.
-    median = statistics.median(brightness(source[point][:3]) for point in mask)
-    target_brightness = brightness(target)
-    highlight_scale = min(1.0, (255 - target_brightness) / max(1.0, 255 - median))
-    shadow_scale = min(1.0, target_brightness / max(1.0, median))
+    transfer = skin_shade_transfer([source[point][:3] for point in mask], target)
     for x, y in mask:
         pixel = source[x, y]
-        offset = brightness(pixel[:3]) - median
-        if offset >= 0:
-            fraction = offset * highlight_scale / max(1.0, 255 - target_brightness)
-            changed = tuple(round(channel + (255 - channel) * fraction) for channel in target)
-        else:
-            fraction = -offset * shadow_scale / max(1.0, target_brightness)
-            changed = tuple(round(channel * (1 - fraction)) for channel in target)
-        destination[x, y] = changed + (pixel[3],)
+        destination[x, y] = transfer(pixel[:3]) + (pixel[3],)
     return result, mask
 
 

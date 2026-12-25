@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, QRunnable, Signal
 from PySide6.QtGui import QImage
 
 from skin_styler_core import (
-    apply_category_overrides, classify_skin_categories, cuboid_face_boxes, player_uv_parts,
+    apply_category_overrides, classify_skin_categories, cuboid_face_boxes, player_uv_parts, skin_shade_transfer,
     recommended_hair_tolerance,
     make_face_template, normalize_skin, parse_hex_color, resolve_skin_model,
     render_front_face, render_player_3d, style_skin,
@@ -140,9 +140,6 @@ def styled_texture(original, reference, options, details, corrections, eye_refer
 
 def apply_body_shading(styled, base, skin_mask, slim, base_slim):
     """Replace body shading using corresponding faces of a bare base texture."""
-    def brightness(pixel):
-        return .2126 * pixel[0] + .7152 * pixel[1] + .0722 * pixel[2]
-
     target_pixels = styled.load()
     source_pixels = base.load()
     samples = []
@@ -161,7 +158,7 @@ def apply_body_shading(styled, base, skin_mask, slim, base_slim):
                         pixel = source_pixels[sx, sy]
                         if pixel[3] < 128:
                             continue
-                        shade = brightness(pixel)
+                        shade = pixel[:3]
                         if origin == target_origin:
                             samples.append(shade)
                         point = (x, y)
@@ -169,12 +166,10 @@ def apply_body_shading(styled, base, skin_mask, slim, base_slim):
                             changes.append((point, shade))
     if not changes:
         return
-    center = median(samples)
     tone = tuple(median(target_pixels[point][channel] for point, _ in changes) for channel in range(3))
+    transfer = skin_shade_transfer(samples, tone)
     for point, shade in changes:
-        alpha = target_pixels[point][3]
-        target_pixels[point] = tuple(round(max(0, min(255, channel + shade - center)))
-                                     for channel in tone) + (alpha,)
+        target_pixels[point] = transfer(shade) + (target_pixels[point][3],)
 
 
 class PreviewRenderer:
