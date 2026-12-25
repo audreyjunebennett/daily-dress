@@ -1142,12 +1142,14 @@ ApplicationWindow {
                         Pill {
                             visible: studio.texturePainting
                             text: editor.selectingCopyParts ? "Done selecting" : "Select parts to copy"
+                            verticalPadding: 4
                             active: editor.selectingCopyParts
                             onClicked: editor.selectingCopyParts = !editor.selectingCopyParts
                         }
                         Pill {
                             visible: studio.texturePainting && editor.copyParts.length > 0
                             text: "Copy selected parts"
+                            verticalPadding: 4
                             onClicked: {
                                 editor.copyStatus = studio.copyTextureParts(editor.copyParts)
                                 editor.selectingCopyParts = false
@@ -1156,6 +1158,7 @@ ApplicationWindow {
                         Pill {
                             visible: studio.texturePainting && studio.copiedTexturePartCount > 0
                             text: "Paste parts (" + studio.copiedTexturePartCount + ")"
+                            verticalPadding: 4
                             onClicked: editor.copyStatus = studio.pasteTextureParts()
                         }
                         Caption {
