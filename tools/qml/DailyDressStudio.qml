@@ -36,7 +36,9 @@ ApplicationWindow {
     property string assignmentTag: ""
     property bool approveAllAngles: false
     readonly property color assignmentHighlight: "#ecdef8"
-    readonly property bool sortingKeysEnabled: studio.hasSkins && !activeWorkspace && !categoryDialog.visible
+    readonly property bool wardrobeKeysEnabled: !activeWorkspace && !categoryDialog.visible && !skinNameDialog.visible
+        && !(activeFocusItem && activeFocusItem.objectName === "wardrobeSearch")
+    readonly property bool sortingKeysEnabled: studio.hasSkins && wardrobeKeysEnabled
         && !(activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
     function monitorKey() {
         return Math.round(Screen.virtualX) + ":" + Math.round(Screen.virtualY) + ":" + Math.round(Screen.width) + ":" + Math.round(Screen.height)
@@ -1513,7 +1515,8 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Undo]; onActivated: window.stepHistory(true) }
     Shortcut { sequences: [StandardKey.Redo]; onActivated: window.stepHistory(false) }
     Shortcut { sequence: "1"; enabled: window.sortingKeysEnabled; autoRepeat: false; onActivated: window.sortSkin("favorite") }
-    Shortcut { sequence: "4"; enabled: window.sortingKeysEnabled; autoRepeat: false; onActivated: window.sortSkin("remove") }
+    Shortcut { sequence: "2"; enabled: window.sortingKeysEnabled; autoRepeat: false; onActivated: window.sortSkin("remove") }
+    Shortcut { sequence: "3"; enabled: window.wardrobeKeysEnabled && studio.canUndo; autoRepeat: false; onActivated: window.stepHistory(true) }
     Shortcut {
         sequence: "Escape"
         enabled: studio.editorMode !== "" && workspaceLoader.item !== null && !workspaceLoader.item.modalOpen
@@ -1563,7 +1566,7 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             Caption { text: studio.statusText; color: "#4b826b" }
-            Pill { objectName: "studioUndo"; text: "Undo"; enabled: studio.canUndo; onClicked: window.stepHistory(true); SoftTip { text: "Ctrl+Z"; visible: parent.hovered } }
+            Pill { objectName: "studioUndo"; text: "Undo"; enabled: studio.canUndo; onClicked: window.stepHistory(true); SoftTip { text: window.activeWorkspace ? "Ctrl+Z" : "3 or Ctrl+Z"; visible: parent.hovered } }
             Pill { objectName: "studioRedo"; text: "Redo"; enabled: studio.canRedo; onClicked: window.stepHistory(false); SoftTip { text: "Ctrl+Y"; visible: parent.hovered } }
             Pill { text: window.inspectorOpen ? "Hide inspector" : "Inspector"; visible: !window.activeWorkspace; onClicked: window.inspectorOpen = !window.inspectorOpen }
         }
@@ -1956,7 +1959,7 @@ ApplicationWindow {
                             studio.toggleReview()
                             carousel.forceActiveFocus()
                         }
-                        SoftTip { text: "Review undecided skins · Approve for game, 1 Favorite, or 4 Remove"; delay: 550; visible: parent.hovered }
+                        SoftTip { text: "Review undecided skins · Approve for game, 1 Favorite, or 2 Remove"; delay: 550; visible: parent.hovered }
                     }
                     Pill {
                         objectName: "minecraftProfile"
@@ -2106,7 +2109,7 @@ ApplicationWindow {
                         HoverHandler { id: heldHover }
                     }
                     Repeater {
-                        model: [["♥ Favorite", "favorite", 1], ["Remove", "remove", 4]]
+                        model: [["♥ Favorite", "favorite", 1], ["Remove", "remove", 2]]
                         delegate: Pill {
                             required property var modelData
                             text: (studio.reviewMode ? modelData[2] + " · " : "") + modelData[0]
