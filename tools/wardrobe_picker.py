@@ -200,6 +200,12 @@ class PickerState:
             entry["displayName"] = name
         self._write_entry(new_relative, entry)
 
+    def add_styled_skin(self, relative, source, model, style, name):
+        self._write_entry(relative, {
+            "status": "unsorted", "tag": self.get(source)["tag"], "model": model,
+            "style": dict(style), "displayName": name, "paintedCopy": True,
+        })
+
     def details(self, relative: str) -> dict[str, object]:
         """Return styling metadata while keeping ``get`` backward-compatible."""
 

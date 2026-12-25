@@ -1435,17 +1435,20 @@ ApplicationWindow {
         objectName: "skinNameDialog"
         modal: true
         anchors.centerIn: Overlay.overlay
-        property bool savingPaint: false
-        title: savingPaint ? "Save as new skin" : "Rename skin"
-        function start(saving) {
-            savingPaint = saving
-            skinNameField.text = saving ? studio.paintedNameSuggestion() : studio.selectedName
+        property string action: "rename"
+        title: action === "styled" ? "Save styled as new skin"
+                                   : action === "paint" ? "Save as new skin" : "Rename skin"
+        function start(nextAction) {
+            action = nextAction
+            skinNameField.text = action === "styled" ? studio.styledNameSuggestion()
+                               : action === "paint" ? studio.paintedNameSuggestion() : studio.selectedName
             skinNameError.text = ""
             open()
         }
         function submit() {
-            skinNameError.text = savingPaint ? studio.saveTextureAs(skinNameField.text)
-                                            : studio.renameSelectedSkin(skinNameField.text)
+            skinNameError.text = action === "styled" ? studio.saveStyledAs(skinNameField.text)
+                               : action === "paint" ? studio.saveTextureAs(skinNameField.text)
+                               : studio.renameSelectedSkin(skinNameField.text)
             if (!skinNameError.text) close()
         }
         onOpened: { skinNameField.forceActiveFocus(); skinNameField.selectAll() }
@@ -1454,7 +1457,7 @@ ApplicationWindow {
                 id: skinNameField
                 objectName: "skinNameField"
                 Layout.preferredWidth: 340
-                maximumLength: skinNameDialog.savingPaint ? 160 : 120
+                maximumLength: skinNameDialog.action === "rename" ? 120 : 160
                 selectByMouse: true
                 placeholderText: "Skin name"
                 onAccepted: skinNameDialog.submit()
@@ -1564,7 +1567,7 @@ ApplicationWindow {
                     active: true
                     onClicked: overwritePaintDialog.start()
                 }
-                Pill { text: "Save as new skin"; enabled: studio.hasTextureDraft; onClicked: skinNameDialog.start(true) }
+                Pill { text: "Save as new skin"; enabled: studio.hasTextureDraft; onClicked: skinNameDialog.start("paint") }
                 Pill { text: "Revert to original"; enabled: studio.hasTextureDraft; onClicked: studio.revertTextureDraft() }
             }
             Item { Layout.fillWidth: true }
@@ -1614,7 +1617,7 @@ ApplicationWindow {
                         text: studio.selectedName; color: window.ink; font.pixelSize: 20; font.weight: Font.DemiBold
                         width: parent.width; elide: Text.ElideRight
                         HoverHandler { id: stageNameHover }
-                        TapHandler { enabled: studio.hasSkins; onTapped: skinNameDialog.start(false) }
+                        TapHandler { enabled: studio.hasSkins; onTapped: skinNameDialog.start("rename") }
                         HoverHandler { enabled: studio.hasSkins; cursorShape: Qt.PointingHandCursor }
                         SoftTip {
                             text: stageName.truncated ? stageName.text + "\nClick to rename" : "Click to rename"
@@ -1634,6 +1637,15 @@ ApplicationWindow {
                                                 : "Offer this skin’s highlights and shadows in the Skin shading picker"
                             visible: parent.hovered
                         }
+                    }
+                    Pill {
+                        objectName: "saveStyledAsNewSkin"
+                        visible: studio.hasSkins && !studio.reviewMode
+                        enabled: !studio.previewBusy && !studio.previewError
+                        text: "Save styled as new skin…"
+                        padding: 5; horizontalPadding: 8
+                        background: Rectangle { radius: 15; color: parent.hovered ? "#f1eafa" : "#9affffff"; border.color: "#d9cce6" }
+                        onClicked: skinNameDialog.start("styled")
                     }
                 }
                 Rectangle {

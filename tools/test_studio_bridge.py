@@ -162,6 +162,66 @@ class StudioTests(unittest.TestCase):
         bridge.endPixelStroke()
         self.assertEqual(bridge.correctionCount, 1)
 
+    def test_save_styled_as_preserves_source_and_preview(self):
+        bridge = self.bridge
+        skin = bridge.current_skin()
+        original = skin.path.read_bytes()
+        existing = (self.source / "b_casual.png").read_bytes()
+        bridge.setArmModel("slim")
+        bridge.setColor("skinColor", "#B07852")
+        self.wait_preview()
+        texture, model, digest = bridge._game_look(skin)
+        self.assertNotEqual(texture.convert("RGBA").tobytes(), Image.open(skin.path).convert("RGBA").tobytes())
+        self.assertEqual(digest, bridge._game_preview_digest)
+        self.assertIn("already exists", bridge.saveStyledAs("b_casual"))
+        self.assertEqual((self.source / "b_casual.png").read_bytes(), existing)
+        self.assertTrue(bridge.saveStyledAs("../escape"))
+        self.assertEqual(bridge.saveStyledAs("Styled result"), "")
+        saved = self.source / "Styled result.png"
+        self.assertEqual(Image.open(saved).convert("RGBA").tobytes(), texture.convert("RGBA").tobytes())
+        self.assertEqual(skin.path.read_bytes(), original)
+        self.assertEqual(bridge.current_skin().relative, "Styled result.png")
+        self.assertEqual(bridge.picker.model("Styled result.png"), model)
+        self.wait_preview()
+        saved_texture, _, _ = bridge._game_look(bridge.current_skin())
+        self.assertEqual(saved_texture.convert("RGBA").tobytes(), texture.convert("RGBA").tobytes())
+        bridge.toggleShadingBase()
+        self.assertTrue(any(base["key"] == bridge.selectedSkinKey for base in bridge.shadingBases))
+
+
+    def test_qml_save_styled_dialog(self):
+        bridge = self.bridge
+        engine = QQmlApplicationEngine()
+        engine.addImageProvider("skins", SkinImages(bridge))
+        engine.rootContext().setContextProperty("studio", bridge)
+        engine.load(QUrl.fromLocalFile(str(Path(__file__).parent / "qml" / "DailyDressStudio.qml")))
+        self.assertTrue(engine.rootObjects())
+        window = engine.rootObjects()[0]
+        window.resize(980, 680)
+        QTest.qWait(300)
+        try:
+            self.wait_preview()
+            self.assertTrue(bridge.hasSkins)
+            self.assertEqual(bridge.editorMode, "")
+            self.assertTrue(window.property("visible"))
+            QTest.qWait(300)
+            button = window.findChild(QObject, "saveStyledAsNewSkin")
+            self.assertIsNotNone(button)
+            self.assertTrue(button.property("visible"))
+            self.assertTrue(button.property("enabled"))
+            self.assertTrue(QMetaObject.invokeMethod(button, "clicked"))
+            dialog = window.findChild(QObject, "skinNameDialog")
+            field = window.findChild(QObject, "skinNameField")
+            self.assertTrue(dialog.property("visible"))
+            field.setProperty("text", "QML Styled")
+            self.assertTrue(QMetaObject.invokeMethod(dialog, "submit"))
+            self.assertTrue((self.source / "QML Styled.png").is_file())
+            self.assertEqual(bridge.current_skin().relative, "QML Styled.png")
+        finally:
+            window.close()
+            engine.deleteLater()
+            APP.processEvents()
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)

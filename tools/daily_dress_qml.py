@@ -1650,20 +1650,58 @@ class StudioBridge(QObject):
 
     @Slot(result=str)
     def paintedNameSuggestion(self):
+        return self._new_skin_name("painted")
+
+    @Slot(result=str)
+    def styledNameSuggestion(self):
+        return self._new_skin_name("styled")
+
+    def _new_skin_name(self, suffix):
         skin = self.current_skin()
         if not skin:
             return ""
         stem = skin.name[:145].strip()
         try:
-            self._painted_path(skin.path, stem + " painted")
+            self._painted_path(skin.path, f"{stem} {suffix}")
         except ValueError:
             stem = skin.path.stem[:145].strip()
         number = 1
         while True:
-            name = stem + (" painted" if number == 1 else f" painted {number}")
+            name = f"{stem} {suffix}" + ("" if number == 1 else f" {number}")
             if not skin.path.with_name(name + ".png").exists():
                 return name
             number += 1
+
+    @Slot(str, result=str)
+    def saveStyledAs(self, name):
+        skin = self.current_skin()
+        if not skin or self._editor_mode or self.previewBusy or self.previewError:
+            return "Wait for the Styled preview to finish."
+        try:
+            path = self._painted_path(skin.path, name)
+            texture, model, digest = self._game_look(skin)
+            if digest != self._game_preview_digest:
+                self._refresh_preview()
+                return "The Styled preview changed. Try again once it finishes."
+            stream = path.open("xb")
+        except FileExistsError:
+            return "A skin with that filename already exists."
+        except (ValueError, OSError) as error:
+            return str(error)
+        relative = path.relative_to(self.source).as_posix()
+        try:
+            with stream:
+                texture.save(stream, format="PNG")
+            self.picker.add_styled_skin(relative, skin.relative, model, clean_style({}), path.stem)
+        except OSError as error:
+            path.unlink(missing_ok=True)
+            return f"Couldn’t save styled skin — {error}"
+        saved = Skin(path, relative, path.stem)
+        self.all_skins.append(saved)
+        self._hold_if_filtered(saved, self.picker.get(relative))
+        self.apply_filters(preferred=relative)
+        self._metadata_saved()
+        return ""
 
     @Slot(result=bool)
     def paintSaveNeedsConfirmation(self):
