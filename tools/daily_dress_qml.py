@@ -15,7 +15,7 @@ import os
 import sys
 from tempfile import TemporaryDirectory
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -294,6 +294,28 @@ class StudioBridge(QObject):
             return "All caught up!" if self.all_skins else "No skins to review yet"
         return skin.name if skin else "Your wardrobe awaits"
 
+    @Slot(str, result=str)
+    def renameSelectedSkin(self, name):
+        name = name.strip()
+        skin = self.current_skin()
+        if not skin or not name or len(name) > 120 or not name.isprintable():
+            return "Enter a name between 1 and 120 characters."
+        if skin.name == name:
+            return ""
+        try:
+            self.picker.set_display_name(skin.relative, name)
+        except OSError:
+            return "Couldn’t save the name. Check folder access."
+        entry = self.visible_indexes[self.current_visible_index]
+        renamed = replace(skin, look_name=name)
+        self.all_skins[entry] = renamed
+        self._hold_if_filtered(renamed, self.picker.get(skin.relative))
+        self.apply_filters(preferred=skin.relative)
+        self.model.refresh_entry(entry, ("skinName",))
+        self.selectionChanged.emit()
+        self.shadingBasesChanged.emit()
+        return ""
+
     def thumbnail_source(self, entry):
         model = self.picker.model(self.all_skins[entry].relative)
         return f"image://skins/thumb/{self.source_revision}/{model}/{entry}"
@@ -555,6 +577,10 @@ class StudioBridge(QObject):
         originals = {skin.relative: skin.path for skin in self.all_skins}
         self.all_skins.extend(Skin(originals[look["source"]], relative, look["name"])
                               for relative, look in self.picker.looks() if look["source"] in originals)
+        self.all_skins = [
+            replace(skin, look_name=self.picker.display_name(skin.relative) or skin.look_name)
+            for skin in self.all_skins
+        ]
         self.shadingBasesChanged.emit()
         references = self.settings.get("references", {})
         self.reference_relative = references.get(str(self.source), "") if isinstance(references, dict) else ""
@@ -1561,47 +1587,69 @@ class StudioBridge(QObject):
         self._redraw_pixels()
         self._refresh_preview()
 
-    @Slot()
-    def saveTextureAs(self):
+    @staticmethod
+    def _painted_path(original, name):
+        name = name.strip().removesuffix(".png").rstrip()
+        if (not name or len(name) > 160 or not name.isprintable()
+                or any(char in '<>:"/\\|?*' for char in name) or name.endswith(".")
+                or name.split(".", 1)[0].upper() in {
+                    "CON", "PRN", "AUX", "NUL", *(f"{prefix}{n}" for prefix in ("COM", "LPT") for n in range(1, 10))
+                }):
+            raise ValueError("Enter a valid skin filename without folder separators or special characters.")
+        return original.with_name(name + ".png")
+
+    @Slot(result=str)
+    def paintedNameSuggestion(self):
+        skin = self.current_skin()
+        if not skin:
+            return ""
+        stem = skin.name[:145].strip()
+        try:
+            self._painted_path(skin.path, stem + " painted")
+        except ValueError:
+            stem = skin.path.stem[:145].strip()
+        number = 1
+        while True:
+            name = stem + (" painted" if number == 1 else f" painted {number}")
+            if not skin.path.with_name(name + ".png").exists():
+                return name
+            number += 1
+
+    @Slot(result=str)
+    @Slot(str, result=str)
+    def saveTextureAs(self, name=None):
         self.endPixelStroke()
         skin = self.current_skin()
         if not self.texturePainting or not skin or skin.relative != self._editor_relative:
-            return
+            return "Open a Paint Skin draft first."
         draft = self._texture_drafts.get((self.source, skin.relative))
         if draft is None:
-            return
-        number = 1
-        while True:
-            suffix = " painted" if number == 1 else f" painted {number}"
-            path = skin.path.with_stem(skin.path.stem + suffix).with_suffix(".png")
-            try:
-                stream = path.open("xb")
-                break
-            except FileExistsError:
-                number += 1
-            except OSError as error:
-                self._editor_error = f"Couldn’t save painted skin — {error}"
-                self.editorChanged.emit()
-                return
+            return "There are no painted changes to save."
+        try:
+            path = self._painted_path(skin.path, self.paintedNameSuggestion() if name is None else name)
+            stream = path.open("xb")
+        except FileExistsError:
+            return "A skin with that filename already exists."
+        except (ValueError, OSError) as error:
+            return str(error)
         relative = path.relative_to(self.source).as_posix()
         try:
             with stream:
                 draft.save(stream, format="PNG")
-            self.picker.copy_painted_skin(skin.relative, relative, self.options)
+            self.picker.copy_painted_skin(skin.relative, relative, self.options, path.stem)
         except OSError as error:
             path.unlink(missing_ok=True)
-            self._editor_error = f"Couldn’t save painted skin — {error}"
-            self.editorChanged.emit()
-            return
+            return f"Couldn’t save painted skin — {error}"
         self._texture_drafts.pop((self.source, skin.relative), None)
         self._texture_history.pop((self.source, skin.relative), None)
-        saved_skin = Skin(path, relative)
+        saved_skin = Skin(path, relative, path.stem)
         self.all_skins.append(saved_skin)
         self._texture_painting = False
         self._hold_if_filtered(saved_skin, self.picker.get(relative))
         self.apply_filters(preferred=relative, keep_pixels=True)
         self._metadata_saved()
         self.historyChanged.emit()
+        return ""
 
     @Slot()
     def closeEditor(self):

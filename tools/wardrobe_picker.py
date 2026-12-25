@@ -158,6 +158,15 @@ class PickerState:
         entry["style"] = dict(options)
         self.source_data[relative] = entry
 
+    def display_name(self, relative):
+        value = self.source_data.get(relative, {}).get("displayName")
+        return value if isinstance(value, str) else ""
+
+    def set_display_name(self, relative, name):
+        entry = dict(self.source_data.get(relative, {}))
+        entry["displayName"] = name
+        self._write_entry(relative, entry)
+
     def looks(self):
         for relative, entry in self.source_data.items():
             look = entry.get("look")
@@ -167,14 +176,18 @@ class PickerState:
     def duplicate_look(self, relative, new_relative, source, name, style):
         entry = dict(self.source_data.get(relative, {}))
         entry.pop("shadingBase", None)
+        entry.pop("displayName", None)
         entry.update(status="unsorted", style=dict(style), look={"source": source, "name": name})
         self._write_entry(new_relative, entry)
 
-    def copy_painted_skin(self, relative, new_relative, style):
+    def copy_painted_skin(self, relative, new_relative, style, name=""):
         entry = dict(self.source_data.get(relative, {}))
         entry.pop("look", None)
+        entry.pop("displayName", None)
         entry.pop("shadingBase", None)
         entry.update(status="unsorted", style=dict(style))
+        if name:
+            entry["displayName"] = name
         self._write_entry(new_relative, entry)
 
     def details(self, relative: str) -> dict[str, object]:

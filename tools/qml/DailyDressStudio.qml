@@ -1351,6 +1351,49 @@ ApplicationWindow {
         }
     }
     Dialog {
+        id: skinNameDialog
+        objectName: "skinNameDialog"
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        property bool savingPaint: false
+        title: savingPaint ? "Save as new skin" : "Rename skin"
+        function start(saving) {
+            savingPaint = saving
+            skinNameField.text = saving ? studio.paintedNameSuggestion() : studio.selectedName
+            skinNameError.text = ""
+            open()
+        }
+        function submit() {
+            skinNameError.text = savingPaint ? studio.saveTextureAs(skinNameField.text)
+                                            : studio.renameSelectedSkin(skinNameField.text)
+            if (!skinNameError.text) close()
+        }
+        onOpened: { skinNameField.forceActiveFocus(); skinNameField.selectAll() }
+        ColumnLayout {
+            TextField {
+                id: skinNameField
+                objectName: "skinNameField"
+                Layout.preferredWidth: 340
+                maximumLength: skinNameDialog.savingPaint ? 160 : 120
+                selectByMouse: true
+                placeholderText: "Skin name"
+                onAccepted: skinNameDialog.submit()
+            }
+            LabelText {
+                id: skinNameError
+                Layout.fillWidth: true
+                visible: !!text
+                wrapMode: Text.Wrap
+                color: "#ad5275"
+            }
+            Row {
+                Layout.alignment: Qt.AlignRight
+                Pill { text: "Cancel"; onClicked: skinNameDialog.close() }
+                Pill { text: "Save"; active: true; enabled: !!skinNameField.text.trim(); onClicked: skinNameDialog.submit() }
+            }
+        }
+    }
+    Dialog {
         id: closeDraftDialog
         objectName: "closeDraftDialog"
         modal: true
@@ -1435,7 +1478,7 @@ ApplicationWindow {
             RowLayout {
                 visible: window.activeWorkspace && studio.texturePainting
                 Layout.alignment: Qt.AlignHCenter
-                Pill { text: "Save as new skin"; enabled: studio.hasTextureDraft; active: true; onClicked: studio.saveTextureAs() }
+                Pill { text: "Save as new skin"; enabled: studio.hasTextureDraft; active: true; onClicked: skinNameDialog.start(true) }
                 Pill { text: "Revert to original"; enabled: studio.hasTextureDraft; onClicked: studio.revertTextureDraft() }
             }
             Item { Layout.fillWidth: true }
@@ -1485,7 +1528,12 @@ ApplicationWindow {
                         text: studio.selectedName; color: window.ink; font.pixelSize: 20; font.weight: Font.DemiBold
                         width: parent.width; elide: Text.ElideRight
                         HoverHandler { id: stageNameHover }
-                        SoftTip { text: stageName.text; visible: stageName.truncated && stageNameHover.hovered }
+                        TapHandler { enabled: studio.hasSkins; onTapped: skinNameDialog.start(false) }
+                        HoverHandler { enabled: studio.hasSkins; cursorShape: Qt.PointingHandCursor }
+                        SoftTip {
+                            text: stageName.truncated ? stageName.text + "\nClick to rename" : "Click to rename"
+                            visible: studio.hasSkins && stageNameHover.hovered
+                        }
                     }
                     Pill {
                         objectName: "markShadingBase"
