@@ -1002,6 +1002,7 @@ ApplicationWindow {
                     RowLayout {
                         visible: !studio.samplingColor
                         spacing: 3
+                        ArmModelPicker { objectName: "pixelArmModel"; Layout.preferredWidth: 124 }
                         Pill {
                             objectName: "atlasGuideToggle"
                             visible: !editor.use3D; text: "Part labels"; horizontalPadding: 8; padding: 6
@@ -1167,8 +1168,6 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                         }
-                        Pill { text: "Show all"; enabled: editor.hiddenParts.length > 0; onClicked: editor.hiddenParts = [] }
-                        ArmModelPicker { objectName: "pixelArmModel"; Layout.fillWidth: true }
                     }
                 }
             }
