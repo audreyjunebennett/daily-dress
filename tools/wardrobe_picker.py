@@ -133,10 +133,19 @@ class PickerState:
         current = dict(prior or {})
         current.update(self.get(relative))
         if status is not None:
+            if status == "remove" and current["status"] != "remove":
+                current["beforeRemove"] = current["status"]
             current["status"] = status
         if tag is not None:
             current["tag"] = tag
         self._write_entry(relative, current)
+
+    def status_before_remove(self, relative):
+        status = self.source_data.get(relative, {}).get("beforeRemove", "unsorted")
+        return status if status in STATUSES and status != "remove" else "unsorted"
+
+    def is_painted_copy(self, relative):
+        return self.source_data.get(relative, {}).get("paintedCopy") is True
 
     def _write_entry(self, relative, current):
         prior = self.source_data.get(relative)
@@ -184,8 +193,9 @@ class PickerState:
         entry = dict(self.source_data.get(relative, {}))
         entry.pop("look", None)
         entry.pop("displayName", None)
+        entry.pop("beforeRemove", None)
         entry.pop("shadingBase", None)
-        entry.update(status="unsorted", style=dict(style))
+        entry.update(status="unsorted", style=dict(style), paintedCopy=True)
         if name:
             entry["displayName"] = name
         self._write_entry(new_relative, entry)

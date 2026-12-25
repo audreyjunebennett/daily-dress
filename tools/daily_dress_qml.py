@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 import json
 import os
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -688,9 +688,10 @@ class StudioBridge(QObject):
         self.visible_indexes = []
         remaining = 0
         changed_entry = None
+        reviewed_approvals = self._game_approvals()
         for index, skin in enumerate(self.all_skins):
             details = self.picker.get(skin.relative)
-            is_unsorted = details["status"] == "unsorted"
+            is_unsorted = details["status"] == "unsorted" and skin.relative not in reviewed_approvals
             remaining += is_unsorted
             if skin.relative == changed_relative:
                 changed_entry = index
@@ -818,7 +819,7 @@ class StudioBridge(QObject):
             if not self._save_settings():
                 approvals.clear()
                 approvals.update(previous)
-            if self._status_filter == "gameApproved":
+            if self._review_mode or self._status_filter == "gameApproved":
                 self.apply_filters()
             self.gameApprovalChanged.emit()
         except (OSError, ValueError):
@@ -1202,6 +1203,13 @@ class StudioBridge(QObject):
     def setStatus(self, status):
         if status in STATUSES:
             self._edit_metadata(status=status)
+
+    @Slot()
+    def toggleRemoved(self):
+        skin = self.current_skin()
+        if skin:
+            status = self.picker.get(skin.relative)["status"]
+            self.setStatus(self.picker.status_before_remove(skin.relative) if status == "remove" else "remove")
 
     @Slot(str)
     def setTag(self, tag):
@@ -1656,6 +1664,62 @@ class StudioBridge(QObject):
             if not skin.path.with_name(name + ".png").exists():
                 return name
             number += 1
+
+    @Slot(result=bool)
+    def paintSaveNeedsConfirmation(self):
+        skin = self.current_skin()
+        return bool(skin and not self.picker.is_painted_copy(skin.relative))
+
+    @Property(bool, notify=editorChanged)
+    def canSavePaintInPlace(self):
+        return self.texturePainting and not self._editor_relative.startswith("@look:")
+
+    @Slot(bool, result=str)
+    def saveTextureInPlace(self, confirmed):
+        self.endPixelStroke()
+        skin = self.current_skin()
+        if not self.canSavePaintInPlace or not skin or skin.relative != self._editor_relative:
+            return "Use Save as new skin for this look."
+        if self.paintSaveNeedsConfirmation() and not confirmed:
+            return "Confirm before replacing the original PNG."
+        key = (self.source, skin.relative)
+        draft = self._texture_drafts.get(key)
+        if draft is None:
+            return "There are no painted changes to save."
+        temporary = None
+        try:
+            with Image.open(skin.path) as image:
+                original, _ = normalize_skin(image)
+                if image.size != (64, 64):
+                    return "Use Save as new skin to preserve the resolution of the original PNG."
+            if original.tobytes() != self._editor_texture.tobytes():
+                return "The PNG changed on disk. Use Save as new skin to keep both versions."
+            with NamedTemporaryFile(dir=skin.path.parent, suffix=".tmp", delete=False) as stream:
+                temporary = Path(stream.name)
+                draft.save(stream, format="PNG")
+            temporary.replace(skin.path)
+        except (OSError, ValueError) as error:
+            return f"Couldn’t save painted skin — {error}"
+        finally:
+            if temporary:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        self._texture_drafts.pop(key, None)
+        self._texture_history.pop(key, None)
+        self._material_cache = self._eye_cache = None
+        self.source_revision += 1
+        for index, entry in enumerate(self.all_skins):
+            if entry.path == skin.path:
+                self.model.refresh_entry(index, ("thumbnail",))
+        self._read_reference()
+        self.styleChanged.emit()
+        self._load_pixel_skin(skin)
+        self._refresh_preview()
+        self.selectionChanged.emit()
+        self._metadata_saved()
+        return ""
 
     @Slot(result=str)
     @Slot(str, result=str)

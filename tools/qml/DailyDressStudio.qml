@@ -65,7 +65,8 @@ ApplicationWindow {
     }
     function sortSkin(status) {
         carousel.cancelFlick()
-        studio.setStatus(status)
+        if (status === "remove") studio.toggleRemoved()
+        else studio.setStatus(status)
     }
     onActiveWorkspaceChanged: { if (!activeWorkspace) Qt.callLater(function() { carousel.forceActiveFocus() }) }
     // Explicit light palette: Windows dark-mode defaults otherwise make input
@@ -551,7 +552,7 @@ ApplicationWindow {
         id: pixelWorkspace
         ColumnLayout {
             id: editor
-            readonly property bool modalOpen: resetCorrections.visible || assignAll.visible
+            readonly property bool modalOpen: resetCorrections.visible || assignAll.visible || overwritePaintDialog.visible || skinNameDialog.visible
             property string material: "hair"
             property string tool: "paint"
             property bool altHeld: false
@@ -1389,6 +1390,42 @@ ApplicationWindow {
         }
     }
     Dialog {
+        id: overwritePaintDialog
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        title: "Save over this skin?"
+        property string errorText: ""
+        function save(confirmed) {
+            errorText = studio.saveTextureInPlace(confirmed)
+            if (errorText) open()
+            else close()
+        }
+        function start() {
+            errorText = ""
+            if (studio.paintSaveNeedsConfirmation()) open()
+            else save(false)
+        }
+        ColumnLayout {
+            LabelText {
+                text: "Save replaces this skin’s PNG. Use Save as new skin to keep a separate copy."
+                Layout.maximumWidth: 350
+                wrapMode: Text.Wrap
+            }
+            LabelText {
+                visible: !!overwritePaintDialog.errorText
+                text: overwritePaintDialog.errorText
+                Layout.maximumWidth: 350
+                wrapMode: Text.Wrap
+                color: "#ad5275"
+            }
+            Row {
+                Layout.alignment: Qt.AlignRight
+                Pill { text: "Cancel"; onClicked: overwritePaintDialog.close() }
+                Pill { text: "Save"; active: true; onClicked: overwritePaintDialog.save(true) }
+            }
+        }
+    }
+    Dialog {
         id: skinNameDialog
         objectName: "skinNameDialog"
         modal: true
@@ -1476,8 +1513,6 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Undo]; onActivated: window.stepHistory(true) }
     Shortcut { sequences: [StandardKey.Redo]; onActivated: window.stepHistory(false) }
     Shortcut { sequence: "1"; enabled: window.sortingKeysEnabled; autoRepeat: false; onActivated: window.sortSkin("favorite") }
-    Shortcut { sequence: "2"; enabled: window.sortingKeysEnabled; autoRepeat: false; onActivated: window.sortSkin("keep") }
-    Shortcut { sequence: "3"; enabled: window.sortingKeysEnabled; autoRepeat: false; onActivated: window.sortSkin("maybe") }
     Shortcut { sequence: "4"; enabled: window.sortingKeysEnabled; autoRepeat: false; onActivated: window.sortSkin("remove") }
     Shortcut {
         sequence: "Escape"
@@ -1516,7 +1551,14 @@ ApplicationWindow {
             RowLayout {
                 visible: window.activeWorkspace && studio.texturePainting
                 Layout.alignment: Qt.AlignHCenter
-                Pill { text: "Save as new skin"; enabled: studio.hasTextureDraft; active: true; onClicked: skinNameDialog.start(true) }
+                Pill {
+                    text: "Save"
+                    visible: studio.canSavePaintInPlace
+                    enabled: studio.hasTextureDraft
+                    active: true
+                    onClicked: overwritePaintDialog.start()
+                }
+                Pill { text: "Save as new skin"; enabled: studio.hasTextureDraft; onClicked: skinNameDialog.start(true) }
                 Pill { text: "Revert to original"; enabled: studio.hasTextureDraft; onClicked: studio.revertTextureDraft() }
             }
             Item { Layout.fillWidth: true }
@@ -1914,7 +1956,7 @@ ApplicationWindow {
                             studio.toggleReview()
                             carousel.forceActiveFocus()
                         }
-                        SoftTip { text: "Review all undecided skins · 1 Favorite, 2 Keep, 3 Maybe, 4 Remove"; delay: 550; visible: parent.hovered }
+                        SoftTip { text: "Review undecided skins · Approve for game, 1 Favorite, or 4 Remove"; delay: 550; visible: parent.hovered }
                     }
                     Pill {
                         objectName: "minecraftProfile"
@@ -1999,7 +2041,7 @@ ApplicationWindow {
                         background: Rectangle { radius: 15; color: "#f5f1f7"; border.color: parent.activeFocus ? window.accent : "transparent" }
                     }
                     Repeater {
-                        model: [...(window.assigningCategories ? [] : ["All", "Game approved", "Kept", "Favorites", "Maybe", "Unsorted", "Removed"]),
+                        model: [...(window.assigningCategories ? [] : ["All", "Game approved", "Favorites", "Unsorted", "Removed"]),
                                 ...studio.categories.map(item => "tag:" + item.key)]
                         delegate: Pill {
                             id: filterButton
@@ -2013,7 +2055,7 @@ ApplicationWindow {
                                 color: filterButton.active ? "#efe8f8" : filterButton.hovered ? "#f7f3fb" : "transparent"
                                 border.color: filterButton.active ? "#dfd2ef" : "transparent"
                             }
-                            readonly property string statusKey: ({"Game approved":"gameApproved", "Kept":"kept", "Favorites":"favorite", "Maybe":"maybe", "Unsorted":"unsorted", "Removed":"remove"})[modelData] || ""
+                            readonly property string statusKey: ({"Game approved":"gameApproved", "Favorites":"favorite", "Unsorted":"unsorted", "Removed":"remove"})[modelData] || ""
                             readonly property string tagKey: modelData.startsWith("tag:") ? modelData.slice(4) : ""
                             active: window.assigningCategories ? window.assignmentTag === tagKey :
                                 modelData === "All" ? !studio.statusFilter && !studio.tagFilter :
@@ -2033,7 +2075,7 @@ ApplicationWindow {
                         y: -height - 6
                         background: SoftPopupSurface {}
                         Repeater {
-                            model: [...(window.assigningCategories ? [] : ["All", "Game approved", "Kept", "Favorites", "Maybe", "Unsorted", "Removed"]), ...studio.categories.map(item => "tag:" + item.key)]
+                            model: [...(window.assigningCategories ? [] : ["All", "Game approved", "Favorites", "Unsorted", "Removed"]), ...studio.categories.map(item => "tag:" + item.key)]
                             MenuItem {
                                 required property string modelData
                                 text: modelData.startsWith("tag:") ? studio.categories.find(item => item.key === modelData.slice(4))?.name || "" : modelData
@@ -2064,15 +2106,14 @@ ApplicationWindow {
                         HoverHandler { id: heldHover }
                     }
                     Repeater {
-                        model: [["♥ Favorite", "favorite"], ["Keep", "keep"], ["? Maybe", "maybe"], ["Remove", "remove"]]
+                        model: [["♥ Favorite", "favorite", 1], ["Remove", "remove", 4]]
                         delegate: Pill {
                             required property var modelData
-                            required property int index
-                            text: (studio.reviewMode ? (index + 1) + " · " : "") + modelData[0]
+                            text: (studio.reviewMode ? modelData[2] + " · " : "") + modelData[0]
                             active: studio.selectedStatus === modelData[1]
                             enabled: studio.hasSkins && !window.activeWorkspace
                             onClicked: { window.sortSkin(modelData[1]); carousel.forceActiveFocus() }
-                            SoftTip { text: "Shortcut: " + (index + 1); visible: parent.hovered }
+                            SoftTip { text: (modelData[1] === "remove" && parent.active ? "Click again to restore · " : "") + "Shortcut: " + modelData[2]; visible: parent.hovered }
                         }
                     }
                     Pill {
