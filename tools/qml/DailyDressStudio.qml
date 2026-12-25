@@ -879,7 +879,11 @@ ApplicationWindow {
                             text: modelData
                             Layout.fillWidth: true
                             active: editor.materialNames[editor.materialKeys.indexOf(editor.material)] === modelData
-                            background: Rectangle { radius: 12; color: parent.hovered ? "#f6f1fa" : "#ffffff"; border.color: "#ded4e7" }
+                            background: Rectangle {
+                                radius: 12
+                                color: parent.hovered ? "#f6f1fa" : "#ffffff"
+                                border.color: parent.active ? "#a285c3" : "#ded4e7"
+                            }
                             onClicked: editor.material = modelData === "Accessories" ? "accessory" : modelData.toLowerCase()
                         }
                     }
