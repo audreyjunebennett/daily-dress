@@ -258,7 +258,7 @@ ApplicationWindow {
         SoftTip { text: "Arm width for this skin · Slim is 3 pixels, Regular is 4"; visible: parent.hovered }
     }
     component BodyShadingPicker: SoftCombo {
-        Accessible.name: "Body shading"
+        Accessible.name: "Skin shading"
         readonly property var bases: studio.shadingBases.filter(item => item.key !== studio.selectedSkinKey)
         readonly property var keys: ["", ...bases.map(item => item.key)]
         enabled: studio.hasSkins
@@ -410,7 +410,7 @@ ApplicationWindow {
         readonly property string applyLabel: ({"hair":"Recolor hair", "skin":"Apply skin tone", "outfit":"Recolor outfit", "accessory":"Recolor accessories"})[material] || ""
         spacing: 5
 
-        Caption { visible: tint.skinTone; text: "Body shading" }
+        Caption { visible: tint.skinTone; text: "Skin shading" }
         BodyShadingPicker {
             objectName: "inspectorBodyShadingBase"
             visible: tint.skinTone
@@ -1630,8 +1630,8 @@ ApplicationWindow {
                         background: Rectangle { radius: 15; color: parent.hovered ? "#f1eafa" : "#9affffff"; border.color: "#d9cce6" }
                         onClicked: studio.toggleShadingBase()
                         SoftTip {
-                            text: parent.active ? "Remove this skin from the Body shading picker"
-                                                : "Offer this skin’s highlights and shadows in the Body shading picker"
+                            text: parent.active ? "Remove this skin from the Skin shading picker"
+                                                : "Offer this skin’s highlights and shadows in the Skin shading picker"
                             visible: parent.hovered
                         }
                     }

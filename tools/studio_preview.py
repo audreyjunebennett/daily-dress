@@ -139,12 +139,19 @@ def styled_texture(original, reference, options, details, corrections, eye_refer
 
 
 def apply_body_shading(styled, base, skin_mask, slim, base_slim):
-    """Replace body shading using corresponding faces of a bare base texture."""
+    """Transfer head and body shading using the matching faces of a bare base."""
+    parts = list(zip(player_uv_parts(slim), player_uv_parts(base_slim)))
+    # Keep separate tone anchors so adding face shading does not shift the body palette.
+    for group in (parts[:1], parts[1:]):
+        _apply_shading_parts(styled, base, skin_mask, group)
+
+
+def _apply_shading_parts(styled, base, skin_mask, parts):
     target_pixels = styled.load()
     source_pixels = base.load()
     samples = []
     changes = []
-    for target_part, base_part in zip(player_uv_parts(slim)[1:], player_uv_parts(base_slim)[1:]):
+    for target_part, base_part in parts:
         _, target_origin, target_outer, *target_size = target_part
         _, base_origin, _, *base_size = base_part
         base_faces = cuboid_face_boxes(base_origin, *base_size)
@@ -211,9 +218,13 @@ class PreviewRenderer:
                 with Image.open(shading_path) as source:
                     shading, _ = normalize_skin(source)
                 base_slim = resolve_skin_model(shading, request.details.get("shadingModel", "auto")) == "slim"
-                mask = apply_category_overrides(
-                    classify_skin_categories(original, recommended_hair_tolerance(original)),
-                    request.corrections).skin
+                original_categories = classify_skin_categories(original, recommended_hair_tolerance(original))
+                categories = apply_category_overrides(original_categories, request.corrections)
+                # The base contributes shading to skin pixels. Keep detected eyes
+                # protected even if the original was marked wholesale as Skin.
+                mask = categories.skin - original_categories.eyes
+                if request.options["eyesEnabled"]:
+                    mask -= classify_skin_categories(styled, recommended_hair_tolerance(styled)).eyes
                 apply_body_shading(styled, shading, mask, slim, base_slim)
             if len(self.cache) >= 12:
                 self.cache.pop(next(iter(self.cache)))
