@@ -441,6 +441,11 @@ class StudioBridge(QObject):
         self._stroke_last = None
         self._paint_pixels(points, material, restore, mode)
 
+    @Slot(str, int, int, str, str)
+    def fillViewportRegion(self, token, x, y, layer, mode):
+        if self.acceptsViewportEdits(token):
+            self.fillTextureRegion(x, y, layer, mode)
+
     @Slot(str)
     def endViewportStroke(self, token):
         if self.acceptsViewportEdits(token):
@@ -1799,6 +1804,44 @@ class StudioBridge(QObject):
     def setMirrorPixels(self, enabled):
         self.endPixelStroke()
         self._mirror_pixels = enabled
+
+    @Slot(int, int, str, str)
+    def fillTextureRegion(self, x, y, layer, mode):
+        if not self.texturePainting or self._editor_texture is None or layer not in ("base", "outer"):
+            return
+        if mode not in ("recolor", "add", "erase"):
+            return
+        slim = resolve_skin_model(self._editor_texture, self.selectedArmModel) == "slim"
+        face = next((
+            box for _, base, outer, width, depth, height in player_uv_parts(slim)
+            for box in cuboid_face_boxes(outer if layer == "outer" else base, width, depth, height).values()
+            if box[0] <= x < box[2] and box[1] <= y < box[3]
+        ), None)
+        if face is None:
+            return
+
+        self.endPixelStroke()
+        key = (self.source, self._editor_relative)
+        texture = self._texture_drafts.get(key, self._editor_texture)
+        seed = texture.getpixel((x, y))
+        if (mode != "add" and seed[3] == 0) or (mode == "recolor" and seed[3] < 48):
+            return
+        left, top, right, bottom = face
+        pending = [(x, y)]
+        visited = set()
+        region = []
+        while pending:
+            px, py = pending.pop()
+            if (px, py) in visited or not (left <= px < right and top <= py < bottom):
+                continue
+            visited.add((px, py))
+            color = texture.getpixel((px, py))
+            if color != seed and (seed[3] != 0 or color[3] != 0):
+                continue
+            region.append((px, py))
+            pending.extend(((px - 1, py), (px + 1, py), (px, py - 1), (px, py + 1)))
+        self._paint_pixels(region, "hair", False, mode)
+        self.endPixelStroke()
 
     def _paint_pixels(self, points, material, restore, mode="recolor"):
         if not points:

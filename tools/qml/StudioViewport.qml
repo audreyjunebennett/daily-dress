@@ -11,6 +11,7 @@ WebEngineView {
     property bool painting: true
     property string paintLayer: ""
     property string paintOperation: "recolor"
+    property bool filling: false
     property string material: "hair"
     property string layerMode: "visible"
     property string hiddenParts: ""
@@ -67,7 +68,8 @@ WebEngineView {
         cursorShape: pressedButtons & Qt.RightButton ? Qt.ClosedHandCursor : Qt.CrossCursor
         onPressed: function(event) {
             const pan = event.button === Qt.RightButton && (event.modifiers & Qt.ShiftModifier)
-            const action = event.button === Qt.MiddleButton ? "restore" : pan ? "pan" : surface.matchingColor && event.button === Qt.LeftButton ? "match" : "press"
+            const action = event.button === Qt.MiddleButton ? "restore" : pan ? "pan" : event.button === Qt.LeftButton && surface.matchingColor ? "match"
+                : event.button === Qt.LeftButton && surface.filling ? "fill" : "press"
             surface.forwardInput(action, event.x, event.y, event.button)
         }
         onPositionChanged: function(event) { surface.forwardInput("move", event.x, event.y, event.buttons) }
@@ -108,6 +110,10 @@ WebEngineView {
         function paint(token, cells, restore, mode) {
             if (surface.editing && surface.painting && surface.ready)
                 studio.paintViewportCells(token, cells, surface.material, restore, mode)
+        }
+        function fill(token, x, y, layer, mode) {
+            if (surface.editing && surface.painting && surface.ready)
+                studio.fillViewportRegion(token, x, y, layer, mode)
         }
         function matchColor(token, x, y, original) {
             if (!surface.matchingColor || !surface.painting || !surface.ready || !studio.acceptsViewportEdits(token))

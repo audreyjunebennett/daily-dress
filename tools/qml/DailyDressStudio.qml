@@ -557,6 +557,9 @@ ApplicationWindow {
             property bool altHeld: false
             property bool eraseHeld: false
             property bool addPixels: false
+            property bool fillEnabled: false
+            readonly property bool fillActive: studio.texturePainting && fillEnabled
+                && (effectiveTool === "paint" || effectiveTool === "erase")
             readonly property string effectiveTool: studio.texturePainting && altHeld ? "sample" : studio.texturePainting && eraseHeld ? "erase" : tool
             readonly property string paintOperation: effectiveTool === "erase" ? "erase" : addPixels ? "add" : "recolor"
             Keys.onPressed: function(event) {
@@ -742,6 +745,21 @@ ApplicationWindow {
                         }
                         onClicked: editor.tool = editor.tool === "sample" ? "paint" : "sample"
                         SoftTip { text: "Hold Alt to sample temporarily"; visible: parent.hovered }
+                    }
+                    Pill {
+                        objectName: "textureFill"
+                        visible: studio.texturePainting
+                        text: "Fill"; active: editor.fillActive
+                        horizontalPadding: 9
+                        background: Rectangle {
+                            radius: 14; color: parent.active ? "#dfd0ed" : parent.hovered ? "#f6effa" : "#fff"
+                            border.color: parent.active || parent.visualFocus ? window.accent : "#ded4e7"
+                        }
+                        onClicked: {
+                            editor.fillEnabled = !editor.fillEnabled
+                            if (editor.fillEnabled && editor.tool !== "erase") editor.tool = "paint"
+                        }
+                        SoftTip { text: "Fill connected matching pixels on this face"; visible: parent.hovered }
                     }
                     Pill {
                         objectName: "mirrorPixels"
@@ -970,11 +988,12 @@ ApplicationWindow {
                             source: studio.editorSource
                             panTool: editor.effectiveTool === "pan"; selectTool: editor.effectiveTool === "select"
                             atlasGuides: editor.showGuides && !studio.samplingColor ? studio.atlasGuides : []
-                            matchTool: editor.effectiveTool === "match" || editor.effectiveTool === "sample"
+                            matchTool: editor.fillActive || editor.effectiveTool === "match" || editor.effectiveTool === "sample"
                             onPaintCell: function(x, y, restore) {
                                 if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
                                 else if (editor.effectiveTool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
                                 else if (editor.tool === "match" && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
+                                else if (editor.fillActive && !restore) studio.fillTextureRegion(x, y, editor.paintLayer, editor.paintOperation)
                                 else if (studio.texturePainting) studio.paintPixel(x, y, editor.material, restore, editor.paintOperation, editor.paintLayer)
                                 else studio.paintPixel(x, y, editor.material, restore)
                             }
@@ -996,6 +1015,7 @@ ApplicationWindow {
                             painting: !editor.modalOpen
                             paintLayer: studio.texturePainting ? editor.paintLayer : ""
                             paintOperation: editor.paintOperation
+                            filling: editor.fillActive
                             matchingColor: editor.effectiveTool === "match" || editor.effectiveTool === "sample"
                             previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
                             comparePosition: editor.comparePosition
@@ -1058,7 +1078,7 @@ ApplicationWindow {
                             onClicked: { resetCorrections.all = false; resetCorrections.open() }
                         }
                     }
-                    Caption { text: studio.texturePainting ? "Left-drag to paint · Middle-click restores original · " + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans") + " · Scroll to zoom" : "Mark which pixels change when you style this skin. · Left-drag marks · Middle-click restores automatic · Right-drag rotates · Shift + right-drag pans"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                    Caption { text: studio.texturePainting ? (editor.fillActive ? "Click to fill" : "Left-drag to paint") + " · Middle-click restores original · " + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans") + " · Scroll to zoom" : "Mark which pixels change when you style this skin. · Left-drag marks · Middle-click restores automatic · Right-drag rotates · Shift + right-drag pans"; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 }
                 ScrollView {
                     id: editorSideScroll

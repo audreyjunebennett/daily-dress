@@ -453,6 +453,13 @@ function start(host) {
             const hit = pick(x, y);
             if (hit && host.canPaint) host.matchColor(packet.token, hit.x, hit.y, hit.original);
             setHover(x, y);
+        } else if (action === "fill") {
+            endStroke();
+            const layer = host.paintLayer;
+            if (host.canPaint && layer) {
+                const hit = pick(x, y, layer, mode === "add");
+                if (hit) host.fill(packet.token, hit.x, hit.y, layer, mode);
+            }
         } else if (action === "restore") {
             endStroke();
             const hit = pick(x, y, host.paintLayer, true);

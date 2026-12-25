@@ -10,6 +10,7 @@ Item {
     property bool painting: true
     property string paintLayer: ""
     property string paintOperation: "recolor"
+    property bool filling: false
     property string material: "hair"
     property string layerMode: "visible"
     property string hiddenParts: ""
@@ -44,6 +45,7 @@ Item {
             item.comparePosition = Qt.binding(function() { return host.comparePosition })
             item.editing = Qt.binding(function() { return host.editing })
             item.idleAnimation = Qt.binding(function() { return host.idleAnimation })
+            item.filling = Qt.binding(function() { return host.filling })
             item.paintOperation = Qt.binding(function() { return host.paintOperation })
             item.paintLayer = Qt.binding(function() { return host.paintLayer })
             item.painting = Qt.binding(function() { return host.painting })
