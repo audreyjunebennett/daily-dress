@@ -37,9 +37,8 @@ ApplicationWindow {
     property bool approveAllAngles: false
     readonly property color assignmentHighlight: "#ecdef8"
     readonly property bool wardrobeKeysEnabled: !activeWorkspace && !categoryDialog.visible && !skinNameDialog.visible
-        && !(activeFocusItem && activeFocusItem.objectName === "wardrobeSearch")
-    readonly property bool sortingKeysEnabled: studio.hasSkins && wardrobeKeysEnabled
         && !(activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
+    readonly property bool sortingKeysEnabled: studio.hasSkins && wardrobeKeysEnabled
     function monitorKey() {
         return Math.round(Screen.virtualX) + ":" + Math.round(Screen.virtualY) + ":" + Math.round(Screen.width) + ":" + Math.round(Screen.height)
     }
