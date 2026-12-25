@@ -149,7 +149,6 @@ def apply_body_shading(styled, base, skin_mask, slim, base_slim):
 def _apply_shading_parts(styled, base, skin_mask, parts):
     target_pixels = styled.load()
     source_pixels = base.load()
-    samples = []
     changes = []
     for target_part, base_part in parts:
         _, target_origin, target_outer, *target_size = target_part
@@ -165,16 +164,15 @@ def _apply_shading_parts(styled, base, skin_mask, parts):
                         pixel = source_pixels[sx, sy]
                         if pixel[3] < 128:
                             continue
-                        shade = pixel[:3]
-                        if origin == target_origin:
-                            samples.append(shade)
                         point = (x, y)
                         if point in skin_mask and target_pixels[point][3] >= 48:
-                            changes.append((point, shade))
+                            changes.append((point, pixel[:3]))
     if not changes:
         return
     tone = tuple(median(target_pixels[point][channel] for point, _ in changes) for channel in range(3))
-    transfer = skin_shade_transfer(samples, tone)
+    # Center both palettes on the same UV locations. Donor pixels hidden by
+    # the recipient’s hair or clothing should not shift its visible skin tone.
+    transfer = skin_shade_transfer([shade for _, shade in changes], tone)
     for point, shade in changes:
         target_pixels[point] = transfer(shade) + (target_pixels[point][3],)
 
