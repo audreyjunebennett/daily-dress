@@ -554,6 +554,24 @@ ApplicationWindow {
             readonly property bool modalOpen: resetCorrections.visible || assignAll.visible
             property string material: "hair"
             property string tool: "paint"
+            property bool altHeld: false
+            readonly property string effectiveTool: studio.texturePainting && altHeld ? "sample" : tool
+            Keys.onPressed: function(event) {
+                if (studio.texturePainting && event.key === Qt.Key_Alt) {
+                    altHeld = true
+                    event.accepted = true
+                }
+            }
+            Keys.onReleased: function(event) {
+                if (event.key === Qt.Key_Alt && altHeld && !event.isAutoRepeat) {
+                    altHeld = false
+                    event.accepted = true
+                }
+            }
+            Connections {
+                target: window
+                function onActiveChanged() { if (!window.active) editor.altHeld = false }
+            }
             property bool baseVisible: true
             property bool outerVisible: true
             readonly property string layerMode: baseVisible ? (outerVisible ? "visible" : "base")
@@ -589,6 +607,7 @@ ApplicationWindow {
                 if (studio.texturePainting === painting) return
                 editor.tool = "paint"
                 editor.matchNotice = ""
+                editor.altHeld = false
                 if (painting) editor.paintCompare = false
                 studio.setTexturePainting(painting)
             }
@@ -704,7 +723,7 @@ ApplicationWindow {
                     Pill {
                         objectName: "textureEyedropper"
                         visible: studio.texturePainting
-                        text: "Eyedropper"; active: editor.tool === "sample"
+                        text: "Eyedropper"; active: editor.effectiveTool === "sample"
                         background: Rectangle {
                             radius: 14; color: parent.active ? "#dfd0ed" : parent.hovered ? "#f6effa" : "#fff"
                             border.color: parent.active || parent.visualFocus ? window.accent : "#ded4e7"
@@ -714,7 +733,8 @@ ApplicationWindow {
                             Image { source: "icons/eyedropper.svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
                             LabelText { text: "Eyedropper"; anchors.verticalCenter: parent.verticalCenter }
                         }
-                        onClicked: editor.tool = active ? "paint" : "sample"
+                        onClicked: editor.tool = editor.tool === "sample" ? "paint" : "sample"
+                        SoftTip { text: "Hold Alt to sample temporarily"; visible: parent.hovered }
                     }
                     Pill {
                         objectName: "mirrorPixels"
@@ -941,12 +961,12 @@ ApplicationWindow {
                             visible: !editor.use3D
                             Layout.fillWidth: true; Layout.fillHeight: true
                             source: studio.editorSource
-                            panTool: editor.tool === "pan"; selectTool: editor.tool === "select"
+                            panTool: editor.effectiveTool === "pan"; selectTool: editor.effectiveTool === "select"
                             atlasGuides: editor.showGuides && !studio.samplingColor ? studio.atlasGuides : []
-                            matchTool: editor.tool === "match" || editor.tool === "sample"
+                            matchTool: editor.effectiveTool === "match" || editor.effectiveTool === "sample"
                             onPaintCell: function(x, y, restore) {
                                 if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
-                                else if (editor.tool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
+                                else if (editor.effectiveTool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
                                 else if (editor.tool === "match" && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
                                 else if (!studio.texturePainting || studio.atlasGuides.some(guide =>
                                     guide.outer === (editor.paintLayer === "outer")
@@ -971,7 +991,7 @@ ApplicationWindow {
                             editing: true
                             painting: !editor.modalOpen
                             paintLayer: studio.texturePainting ? editor.paintLayer : ""
-                            matchingColor: editor.tool === "match" || editor.tool === "sample"
+                            matchingColor: editor.effectiveTool === "match" || editor.effectiveTool === "sample"
                             previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
                             comparePosition: editor.comparePosition
                             material: editor.material; layerMode: editor.layerMode; hiddenParts: editor.hiddenParts.join(",")
