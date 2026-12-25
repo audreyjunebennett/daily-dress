@@ -555,10 +555,16 @@ ApplicationWindow {
             property string material: "hair"
             property string tool: "paint"
             property bool altHeld: false
-            readonly property string effectiveTool: studio.texturePainting && altHeld ? "sample" : tool
+            property bool eraseHeld: false
+            property bool addPixels: false
+            readonly property string effectiveTool: studio.texturePainting && altHeld ? "sample" : studio.texturePainting && eraseHeld ? "erase" : tool
+            readonly property string paintOperation: effectiveTool === "erase" ? "erase" : addPixels ? "add" : "recolor"
             Keys.onPressed: function(event) {
                 if (studio.texturePainting && event.key === Qt.Key_Alt) {
                     altHeld = true
+                    event.accepted = true
+                } else if (studio.texturePainting && event.key === Qt.Key_E && event.modifiers === Qt.NoModifier) {
+                    eraseHeld = true
                     event.accepted = true
                 }
             }
@@ -566,11 +572,14 @@ ApplicationWindow {
                 if (event.key === Qt.Key_Alt && altHeld && !event.isAutoRepeat) {
                     altHeld = false
                     event.accepted = true
+                } else if (event.key === Qt.Key_E && eraseHeld && !event.isAutoRepeat) {
+                    eraseHeld = false
+                    event.accepted = true
                 }
             }
             Connections {
                 target: window
-                function onActiveChanged() { if (!window.active) editor.altHeld = false }
+                function onActiveChanged() { if (!window.active) { editor.altHeld = false; editor.eraseHeld = false } }
             }
             property bool baseVisible: true
             property bool outerVisible: true
@@ -608,6 +617,7 @@ ApplicationWindow {
                 editor.tool = "paint"
                 editor.matchNotice = ""
                 editor.altHeld = false
+                editor.eraseHeld = false
                 if (painting) editor.paintCompare = false
                 studio.setTexturePainting(painting)
             }
@@ -968,11 +978,8 @@ ApplicationWindow {
                                 if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
                                 else if (editor.effectiveTool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
                                 else if (editor.tool === "match" && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
-                                else if (!studio.texturePainting || studio.atlasGuides.some(guide =>
-                                    guide.outer === (editor.paintLayer === "outer")
-                                    && x >= guide.x && x < guide.x + guide.width
-                                    && y >= guide.y && y < guide.y + guide.height))
-                                    studio.paintPixel(x, y, editor.material, restore)
+                                else if (studio.texturePainting) studio.paintPixel(x, y, editor.material, restore, editor.paintOperation, editor.paintLayer)
+                                else studio.paintPixel(x, y, editor.material, restore)
                             }
                             onStrokeEnded: studio.endPixelStroke()
                         }
@@ -991,6 +998,7 @@ ApplicationWindow {
                             editing: true
                             painting: !editor.modalOpen
                             paintLayer: studio.texturePainting ? editor.paintLayer : ""
+                            paintOperation: editor.paintOperation
                             matchingColor: editor.effectiveTool === "match" || editor.effectiveTool === "sample"
                             previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
                             comparePosition: editor.comparePosition
@@ -1084,6 +1092,27 @@ ApplicationWindow {
                                         else editor.outerVisible = true
                                     }
                                 }
+                            }
+                        }
+                        Row {
+                            visible: studio.texturePainting
+                            spacing: 2
+                            Pill {
+                                text: "Recolor"; padding: 5; horizontalPadding: 6
+                                active: !editor.addPixels && editor.effectiveTool !== "erase"
+                                onClicked: { editor.addPixels = false; editor.tool = "paint" }
+                            }
+                            Pill {
+                                text: "Add"; padding: 5; horizontalPadding: 6
+                                active: editor.addPixels && editor.effectiveTool !== "erase"
+                                onClicked: { editor.addPixels = true; editor.tool = "paint" }
+                                SoftTip { text: "Paint opaque pixels, including empty spots"; visible: parent.hovered }
+                            }
+                            Pill {
+                                text: "Eraser"; padding: 5; horizontalPadding: 6
+                                active: editor.effectiveTool === "erase"
+                                onClicked: editor.tool = editor.tool === "erase" ? "paint" : "erase"
+                                SoftTip { text: "Hold E to erase temporarily"; visible: parent.hovered }
                             }
                         }
                         Caption { text: "Body parts" }

@@ -10,6 +10,7 @@ WebEngineView {
     property bool idleAnimation: false
     property bool painting: true
     property string paintLayer: ""
+    property string paintOperation: "recolor"
     property string material: "hair"
     property string layerMode: "visible"
     property string hiddenParts: ""
@@ -22,7 +23,7 @@ WebEngineView {
     property real viewZoom: 1
     function forwardInput(kind, x, y, button) {
         if (ready)
-            runJavaScript("window.ddViewportInput?.(" + JSON.stringify([kind, x, y, button]) + ")")
+            runJavaScript("window.ddViewportInput?.(" + JSON.stringify([kind, x, y, button, paintOperation]) + ")")
     }
 
     url: studio.viewportUrl
@@ -104,9 +105,9 @@ WebEngineView {
                 surface.hit = studio.acceptsViewportEdits(token) ? Qt.point(x, y) : Qt.point(-1, -1)
         }
         function reportZoom(zoom) { surface.viewZoom = zoom }
-        function paint(token, cells, restore) {
+        function paint(token, cells, restore, mode) {
             if (surface.editing && surface.painting && surface.ready)
-                studio.paintViewportCells(token, cells, surface.material, restore)
+                studio.paintViewportCells(token, cells, surface.material, restore, mode)
         }
         function matchColor(token, x, y, original) {
             if (!surface.matchingColor || !surface.painting || !surface.ready || !studio.acceptsViewportEdits(token))

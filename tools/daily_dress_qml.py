@@ -407,7 +407,8 @@ class StudioBridge(QObject):
                     and self._editor_texture is not None and not self.samplingColor and not self._closed)
 
     @Slot(str, "QVariantList", str, bool)
-    def paintViewportCells(self, token, cells, material, restore):
+    @Slot(str, "QVariantList", str, bool, str)
+    def paintViewportCells(self, token, cells, material, restore, mode="recolor"):
         if not self.acceptsViewportEdits(token) or material not in CATEGORY_COLORS:
             return
         # Hit-testing samples a stroke on the model's surface. Joining two
@@ -416,7 +417,7 @@ class StudioBridge(QObject):
                    if type(cell) in (int, float) and 0 <= cell < 4096 and cell == int(cell)]
         points = [(cell % 64, cell // 64) for cell in indexes]
         self._stroke_last = None
-        self._paint_pixels(points, material, restore)
+        self._paint_pixels(points, material, restore, mode)
 
     @Slot(str)
     def endViewportStroke(self, token):
@@ -1678,7 +1679,8 @@ class StudioBridge(QObject):
                 self.setMaskFilter("none")
 
     @Slot(int, int, str, bool)
-    def paintPixel(self, x, y, material, restore):
+    @Slot(int, int, str, bool, str, str)
+    def paintPixel(self, x, y, material, restore, mode="recolor", layer=""):
         if self._editor_mode != "pixels" or self._editor_texture is None or not (0 <= x < 64 and 0 <= y < 64):
             self._stroke_last = None
             return
@@ -1690,7 +1692,16 @@ class StudioBridge(QObject):
                 self.setColor(self._sampling_color, "#%02X%02X%02X" % color[:3])
                 self.closeEditor()
             return
-        self._paint_pixels(self._stroke_points(x, y), material, restore)
+        points = self._stroke_points(x, y)
+        if self.texturePainting and layer:
+            slim = resolve_skin_model(self._editor_texture, self.selectedArmModel) == "slim"
+            boxes = [
+                box for _, base, outer, width, depth, height in player_uv_parts(slim)
+                for box in cuboid_face_boxes(outer if layer == "outer" else base, width, depth, height).values()
+            ]
+            points = [(px, py) for px, py in points
+                      if any(left <= px < right and top <= py < bottom for left, top, right, bottom in boxes)]
+        self._paint_pixels(points, material, restore, mode)
 
     @Slot(int, int, str, result=int)
     def matchPixelColor(self, x, y, material):
@@ -1741,7 +1752,7 @@ class StudioBridge(QObject):
         self.endPixelStroke()
         self._mirror_pixels = enabled
 
-    def _paint_pixels(self, points, material, restore):
+    def _paint_pixels(self, points, material, restore, mode="recolor"):
         if not points:
             return
         if self._mirror_pixels:
@@ -1757,9 +1768,16 @@ class StudioBridge(QObject):
             for point in points:
                 original = self._editor_texture.getpixel(point)
                 alpha = draft.getpixel(point)[3]
-                if not restore and alpha < 48:
+                if restore:
+                    color = original
+                elif mode == "erase":
+                    color = (0, 0, 0, 0)
+                elif mode == "add":
+                    color = (*paint[:3], 255)
+                elif alpha >= 48:
+                    color = (*paint[:3], alpha)
+                else:
                     continue
-                color = original if restore else (*paint[:3], alpha)
                 if draft.getpixel(point) != color:
                     draft.putpixel(point, color)
                     changed = True

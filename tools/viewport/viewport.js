@@ -275,7 +275,7 @@ function start(host) {
     // Corrections target visible source texels, so a transparent hat pixel
     // can't take a hit intended for the hair beneath it.
     const pointer = new THREE.Vector2(), raycaster = new THREE.Raycaster();
-    function pick(clientX, clientY, targetLayer = "") {
+    function pick(clientX, clientY, targetLayer = "", allowEmpty = false) {
         if (!packet) return null;
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height || clientX < rect.left || clientX >= rect.right
@@ -296,7 +296,7 @@ function start(host) {
             const x = Math.min(u + w - 1, Math.max(u, Math.floor(hit.uv.x * SIZE)));
             const y = Math.min(v + h - 1, Math.max(v, Math.floor((1 - hit.uv.y) * SIZE)));
             const i = (y * SIZE + x) * 4 + 3;
-            if ((targetLayer ? styledPixels[i] >= ALPHA : sourcePixels[i] >= ALPHA && shownPixels[i] >= ALPHA))
+            if ((targetLayer ? allowEmpty || styledPixels[i] >= ALPHA : sourcePixels[i] >= ALPHA && shownPixels[i] >= ALPHA))
                 return {x, y, face, mesh: hit.object, original: shownPixels === sourcePixels};
         }
         return null;
@@ -351,14 +351,14 @@ function start(host) {
         const cells = [];
         for (let i = 1; i <= steps; i++) {
             const hit = pick(previous.x + (x - previous.x) * i / steps,
-                             previous.y + (y - previous.y) * i / steps, host.paintLayer);
+                             previous.y + (y - previous.y) * i / steps, stroke.layer, stroke.mode === "add");
             if (!hit) continue;
             const key = hit.y * SIZE + hit.x;
             if (stroke.seen.has(key)) continue;
             stroke.seen.add(key);
             cells.push(key);
         }
-        if (cells.length) host.paint(stroke.token, cells, stroke.restore);
+        if (cells.length) host.paint(stroke.token, cells, stroke.restore, stroke.mode);
         stroke.previous = {x, y};
     }
     function endStroke() {
@@ -404,7 +404,7 @@ function start(host) {
     }
     // Qt owns the editor gestures; forward viewport-local positions instead
     // of relying on Chromium focus or native pointer capture inside QML.
-    window.ddViewportInput = ([action, x, y, button]) => {
+    window.ddViewportInput = ([action, x, y, button, mode = "recolor"]) => {
         if (!host.editable) {
             if (action === "previewZoom") {
                 setZoom(button);
@@ -455,8 +455,8 @@ function start(host) {
             setHover(x, y);
         } else if (action === "restore") {
             endStroke();
-            const hit = pick(x, y, host.paintLayer);
-            if (hit && host.canPaint) host.paint(packet.token, [hit.y * SIZE + hit.x], true);
+            const hit = pick(x, y, host.paintLayer, true);
+            if (hit && host.canPaint) host.paint(packet.token, [hit.y * SIZE + hit.x], true, mode);
             host.finish(packet.token);
             setHover(x, y);
         } else if (action === "press" || action === "pan") {
@@ -466,7 +466,7 @@ function start(host) {
                 clearHover();
             } else if (host.canPaint && button === 1) {
                 stroke = {token: packet.token, previous: {x, y},
-                          restore: false, seen: new Set()};
+                          restore: false, mode, layer: host.paintLayer, seen: new Set()};
                 queueCells(x, y);
                 setHover(x, y);
             }
