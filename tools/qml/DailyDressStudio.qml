@@ -1152,6 +1152,8 @@ ApplicationWindow {
                             }
                             MouseArea {
                                 anchors.fill: parent
+                                // Keep row drags from turning into sidebar scrolling.
+                                preventStealing: true
                                 function indexAt(y) {
                                     for (let i = 0; i < partRepeater.count; i++) {
                                         const row = partRepeater.itemAt(i)
