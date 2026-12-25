@@ -596,9 +596,6 @@ ApplicationWindow {
             property bool selectingCopyParts: false
             property string copyStatus: ""
             property var bodyParts: ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
-            function toggleCopyPart(name) {
-                copyParts = copyParts.includes(name) ? copyParts.filter(part => part !== name) : [...copyParts, name]
-            }
             property var hiddenParts: []
             property string matchNotice: ""
             property bool showRecentPaintColors: false
@@ -1120,12 +1117,16 @@ ApplicationWindow {
                             id: partRows
                             Layout.fillWidth: true
                             implicitHeight: partColumn.implicitHeight
-                            property bool dragVisible: true
+                            property bool dragCopies: false
+                            property bool dragAdds: true
                             property int lastIndex: -1
                             function visit(index) {
                                 const name = editor.bodyParts[index]
-                                editor.hiddenParts = dragVisible ? editor.hiddenParts.filter(part => part !== name)
-                                    : editor.hiddenParts.includes(name) ? editor.hiddenParts : [...editor.hiddenParts, name]
+                                const parts = dragCopies ? editor.copyParts : editor.hiddenParts
+                                if (parts.includes(name) === dragAdds) return
+                                const updated = dragAdds ? [...parts, name] : parts.filter(part => part !== name)
+                                if (dragCopies) editor.copyParts = updated
+                                else editor.hiddenParts = updated
                             }
                             Column {
                                 id: partColumn
@@ -1165,13 +1166,17 @@ ApplicationWindow {
                                     if (studio.texturePainting && ((mouse.modifiers & Qt.ShiftModifier)
                                             || (editor.selectingCopyParts && !(mouse.modifiers & Qt.ControlModifier)))) {
                                         editor.selectingCopyParts = true
-                                        editor.toggleCopyPart(name)
+                                        partRows.dragCopies = true
+                                        partRows.dragAdds = !editor.copyParts.includes(name)
+                                        partRows.lastIndex = index
+                                        partRows.visit(index)
                                     } else if (mouse.modifiers & Qt.ControlModifier) {
                                         const alreadySolo = editor.hiddenParts.length === editor.bodyParts.length - 1
                                             && !editor.hiddenParts.includes(name)
                                         editor.hiddenParts = alreadySolo ? [] : editor.bodyParts.filter(part => part !== name)
                                     } else {
-                                        partRows.dragVisible = editor.hiddenParts.includes(name)
+                                        partRows.dragCopies = false
+                                        partRows.dragAdds = !editor.hiddenParts.includes(name)
                                         partRows.lastIndex = index
                                         partRows.visit(index)
                                     }
