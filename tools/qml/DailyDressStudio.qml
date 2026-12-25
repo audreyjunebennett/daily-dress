@@ -558,6 +558,7 @@ ApplicationWindow {
             property bool eraseHeld: false
             property bool addPixels: false
             property bool fillEnabled: false
+            property bool wrapFill: false
             readonly property bool fillActive: studio.texturePainting && fillEnabled
                 && (effectiveTool === "paint" || effectiveTool === "erase")
             readonly property string effectiveTool: studio.texturePainting && altHeld ? "sample" : studio.texturePainting && eraseHeld ? "erase" : tool
@@ -759,7 +760,23 @@ ApplicationWindow {
                             editor.fillEnabled = !editor.fillEnabled
                             if (editor.fillEnabled && editor.tool !== "erase") editor.tool = "paint"
                         }
-                        SoftTip { text: "Fill connected matching pixels on this face"; visible: parent.hovered }
+                        contentItem: Row {
+                            spacing: 5
+                            Image { source: "icons/paint-bucket.svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
+                            LabelText { text: "Fill"; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                        SoftTip { text: "Fill connected matching pixels"; visible: parent.hovered }
+                    }
+                    Pill {
+                        visible: studio.texturePainting && editor.fillEnabled
+                        text: "Wrap"; checkable: true; checked: editor.wrapFill; active: checked
+                        horizontalPadding: 9
+                        background: Rectangle {
+                            radius: 14; color: parent.active ? "#dfd0ed" : parent.hovered ? "#f6effa" : "#fff"
+                            border.color: parent.active || parent.visualFocus ? window.accent : "#ded4e7"
+                        }
+                        onToggled: editor.wrapFill = checked
+                        SoftTip { text: "Fill around edges of the same body part"; visible: parent.hovered }
                     }
                     Pill {
                         objectName: "mirrorPixels"
@@ -993,7 +1010,7 @@ ApplicationWindow {
                                 if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
                                 else if (editor.effectiveTool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
                                 else if (editor.tool === "match" && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
-                                else if (editor.fillActive && !restore) studio.fillTextureRegion(x, y, editor.paintLayer, editor.paintOperation)
+                                else if (editor.fillActive && !restore) studio.fillTextureRegion(x, y, editor.paintLayer, editor.paintOperation, editor.wrapFill)
                                 else if (studio.texturePainting) studio.paintPixel(x, y, editor.material, restore, editor.paintOperation, editor.paintLayer)
                                 else studio.paintPixel(x, y, editor.material, restore)
                             }
@@ -1016,6 +1033,7 @@ ApplicationWindow {
                             paintLayer: studio.texturePainting ? editor.paintLayer : ""
                             paintOperation: editor.paintOperation
                             filling: editor.fillActive
+                            wrapFill: editor.wrapFill
                             matchingColor: editor.effectiveTool === "match" || editor.effectiveTool === "sample"
                             previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
                             comparePosition: editor.comparePosition

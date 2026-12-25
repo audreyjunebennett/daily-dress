@@ -12,6 +12,7 @@ WebEngineView {
     property string paintLayer: ""
     property string paintOperation: "recolor"
     property bool filling: false
+    property bool wrapFill: false
     property string material: "hair"
     property string layerMode: "visible"
     property string hiddenParts: ""
@@ -24,7 +25,7 @@ WebEngineView {
     property real viewZoom: 1
     function forwardInput(kind, x, y, button) {
         if (ready)
-            runJavaScript("window.ddViewportInput?.(" + JSON.stringify([kind, x, y, button, paintOperation]) + ")")
+            runJavaScript("window.ddViewportInput?.(" + JSON.stringify([kind, x, y, button, paintOperation, wrapFill]) + ")")
     }
 
     url: studio.viewportUrl
@@ -111,9 +112,9 @@ WebEngineView {
             if (surface.editing && surface.painting && surface.ready)
                 studio.paintViewportCells(token, cells, surface.material, restore, mode)
         }
-        function fill(token, x, y, layer, mode) {
+        function fill(token, x, y, layer, mode, wrap) {
             if (surface.editing && surface.painting && surface.ready)
-                studio.fillViewportRegion(token, x, y, layer, mode)
+                studio.fillViewportRegion(token, x, y, layer, mode, wrap)
         }
         function matchColor(token, x, y, original) {
             if (!surface.matchingColor || !surface.painting || !surface.ready || !studio.acceptsViewportEdits(token))

@@ -404,7 +404,7 @@ function start(host) {
     }
     // Qt owns the editor gestures; forward viewport-local positions instead
     // of relying on Chromium focus or native pointer capture inside QML.
-    window.ddViewportInput = ([action, x, y, button, mode = "recolor"]) => {
+    window.ddViewportInput = ([action, x, y, button, mode = "recolor", wrap = false]) => {
         if (!host.editable) {
             if (action === "previewZoom") {
                 setZoom(button);
@@ -458,7 +458,7 @@ function start(host) {
             const layer = host.paintLayer;
             if (host.canPaint && layer) {
                 const hit = pick(x, y, layer, mode === "add");
-                if (hit) host.fill(packet.token, hit.x, hit.y, layer, mode);
+                if (hit) host.fill(packet.token, hit.x, hit.y, layer, mode, wrap);
             }
         } else if (action === "restore") {
             endStroke();

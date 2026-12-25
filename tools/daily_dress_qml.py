@@ -59,6 +59,43 @@ def mirrored_skin_pixels(slim):
     return mirrored
 
 
+def cuboid_fill_seams(boxes, width, depth, height):
+    """Map edge pixels to their neighbors on the folded Minecraft skin."""
+    w, d, h = width, depth, height
+    # UV corners in top-left, top-right, bottom-right, bottom-left order.
+    corners = {
+        "right": ((w,h,d), (w,h,0), (w,0,0), (w,0,d)),
+        "front": ((0,h,d), (w,h,d), (w,0,d), (0,0,d)),
+        "left": ((0,h,0), (0,h,d), (0,0,d), (0,0,0)),
+        "back": ((w,h,0), (0,h,0), (0,0,0), (w,0,0)),
+        "top": ((0,h,d), (w,h,d), (w,h,0), (0,h,0)),
+        "bottom": ((0,0,0), (w,0,0), (w,0,d), (0,0,d)),
+    }
+    segments = {}
+    neighbors = {}
+    for face, (left, top, right, bottom) in boxes.items():
+        tl, tr, br, bl = corners[face]
+        edges = (
+            (tl, tr, [(x, top) for x in range(left, right)]),
+            (bl, br, [(x, bottom - 1) for x in range(left, right)]),
+            (tl, bl, [(left, y) for y in range(top, bottom)]),
+            (tr, br, [(right - 1, y) for y in range(top, bottom)]),
+        )
+        for first, last, pixels in edges:
+            if first > last:
+                first, last = last, first
+                pixels.reverse()
+            edge = (first, last)
+            other = segments.pop(edge, None)
+            if other is None:
+                segments[edge] = pixels
+            else:
+                for a, b in zip(other, pixels):
+                    neighbors.setdefault(a, []).append(b)
+                    neighbors.setdefault(b, []).append(a)
+    return neighbors
+
+
 @dataclass(frozen=True)
 class Skin:
     path: Path
@@ -441,10 +478,10 @@ class StudioBridge(QObject):
         self._stroke_last = None
         self._paint_pixels(points, material, restore, mode)
 
-    @Slot(str, int, int, str, str)
-    def fillViewportRegion(self, token, x, y, layer, mode):
+    @Slot(str, int, int, str, str, bool)
+    def fillViewportRegion(self, token, x, y, layer, mode, wrap):
         if self.acceptsViewportEdits(token):
-            self.fillTextureRegion(x, y, layer, mode)
+            self.fillTextureRegion(x, y, layer, mode, wrap)
 
     @Slot(str)
     def endViewportStroke(self, token):
@@ -1806,19 +1843,27 @@ class StudioBridge(QObject):
         self._mirror_pixels = enabled
 
     @Slot(int, int, str, str)
-    def fillTextureRegion(self, x, y, layer, mode):
+    @Slot(int, int, str, str, bool)
+    def fillTextureRegion(self, x, y, layer, mode, wrap=False):
         if not self.texturePainting or self._editor_texture is None or layer not in ("base", "outer"):
             return
         if mode not in ("recolor", "add", "erase"):
             return
         slim = resolve_skin_model(self._editor_texture, self.selectedArmModel) == "slim"
-        face = next((
-            box for _, base, outer, width, depth, height in player_uv_parts(slim)
-            for box in cuboid_face_boxes(outer if layer == "outer" else base, width, depth, height).values()
-            if box[0] <= x < box[2] and box[1] <= y < box[3]
-        ), None)
-        if face is None:
+        for _, base, outer, width, depth, height in player_uv_parts(slim):
+            boxes = cuboid_face_boxes(outer if layer == "outer" else base, width, depth, height)
+            face = next((name for name, (left, top, right, bottom) in boxes.items()
+                         if left <= x < right and top <= y < bottom), None)
+            if face is not None:
+                break
+        else:
             return
+        seams = cuboid_fill_seams(boxes, width, depth, height) if wrap else {}
+        faces = {
+            (px, py): name
+            for name, (left, top, right, bottom) in boxes.items() if wrap or name == face
+            for px in range(left, right) for py in range(top, bottom)
+        }
 
         self.endPixelStroke()
         key = (self.source, self._editor_relative)
@@ -1826,20 +1871,22 @@ class StudioBridge(QObject):
         seed = texture.getpixel((x, y))
         if (mode != "add" and seed[3] == 0) or (mode == "recolor" and seed[3] < 48):
             return
-        left, top, right, bottom = face
         pending = [(x, y)]
         visited = set()
         region = []
         while pending:
             px, py = pending.pop()
-            if (px, py) in visited or not (left <= px < right and top <= py < bottom):
+            if (px, py) in visited:
                 continue
             visited.add((px, py))
             color = texture.getpixel((px, py))
             if color != seed and (seed[3] != 0 or color[3] != 0):
                 continue
             region.append((px, py))
-            pending.extend(((px - 1, py), (px + 1, py), (px, py - 1), (px, py + 1)))
+            face_name = faces[(px, py)]
+            pending.extend(point for point in ((px - 1, py), (px + 1, py), (px, py - 1), (px, py + 1))
+                           if faces.get(point) == face_name)
+            pending.extend(seams.get((px, py), ()))
         self._paint_pixels(region, "hair", False, mode)
         self.endPixelStroke()
 
