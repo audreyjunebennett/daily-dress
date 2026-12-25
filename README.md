@@ -15,6 +15,7 @@ outfit in place.
 - `/dailydress on` and `/dailydress off` — opt in or out
 - `/dailydress next` — move forward after using `previous`, or choose a new outfit
 - `/dailydress previous` — return to the previous available outfit
+- `/dailydress wear <skin name>` — press Tab for approved, synced outfits and wear one directly; the sleep batch stays the same.
 - `/dailydress status` — show the active batch, eligible/total outfits, flags, and model mode
 - `/dailydress batch` — query the collection used after sleep
 - `/dailydress batch all` — use every kept outfit

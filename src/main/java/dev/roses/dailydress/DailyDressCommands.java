@@ -10,6 +10,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.Locale;
 import java.util.Optional;
 
 public final class DailyDressCommands {
@@ -32,6 +33,22 @@ public final class DailyDressCommands {
                 .then(Commands.literal("off").executes(context -> setEnabled(context.getSource(), false)))
                 .then(Commands.literal("next").executes(context -> next(context.getSource())))
                 .then(Commands.literal("previous").executes(context -> previous(context.getSource())))
+                .then(Commands.literal("wear")
+                        .then(Commands.argument("skin", StringArgument.greedyString())
+                                .suggests((context, builder) -> {
+                                    if (context.getSource().getEntity() instanceof ServerPlayer player) {
+                                        String query = builder.getRemaining().toLowerCase(Locale.ROOT);
+                                        wardrobe.wearableNames(player).stream()
+                                                .filter(name -> name.toLowerCase(Locale.ROOT).contains(query))
+                                                .limit(100)
+                                                .forEach(builder::suggest);
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(context -> wardrobe.wear(
+                                        context.getSource().getPlayerOrException(),
+                                        StringArgument.getString(context, "skin")
+                                ) ? 1 : 0)))
                 .then(Commands.literal("batch")
                         .executes(context -> batchStatus(context.getSource()))
                         .then(Commands.argument("filter", StringArgument.word())

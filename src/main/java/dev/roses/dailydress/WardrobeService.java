@@ -135,6 +135,46 @@ public final class WardrobeService implements AutoCloseable {
         return false;
     }
 
+    public Set<String> wearableNames(ServerPlayer player) {
+        return isInPajamas(player) ? Set.of() : wearableOutfits(player).keySet();
+    }
+
+    public boolean wear(ServerPlayer player, String name) {
+        if (isInPajamas(player)) {
+            player.sendSystemMessage(styled("You’re in pajamas until you sleep.", ChatFormatting.GRAY));
+            return false;
+        }
+        Path chosen = wearableOutfits(player).entrySet().stream()
+                .filter(entry -> entry.getKey().equalsIgnoreCase(name.strip()))
+                .map(Map.Entry::getValue)
+                .findFirst().orElse(null);
+        if (chosen == null) {
+            player.sendSystemMessage(styled(
+                    "No approved outfit matches that name. Press Tab to see your synced looks.",
+                    ChatFormatting.RED));
+            return false;
+        }
+        apply(player, chosen, false, HistoryUpdate.record());
+        return true;
+    }
+
+    private Map<String, Path> wearableOutfits(ServerPlayer player) {
+        var outfits = new java.util.TreeMap<String, Path>(String.CASE_INSENSITIVE_ORDER);
+        List<Path> choices = regularSkins(player, "all");
+        choices.sort(java.util.Comparator.comparing(this::outfitId));
+        for (Path path : choices) {
+            if (isFlaggedVersion(player, path)) continue;
+            String label = displayName(path).strip();
+            if (label.isEmpty()) label = path.getFileName().toString();
+            String name = label;
+            for (int number = 2; outfits.containsKey(name); number++) {
+                name = label + " (" + number + ")";
+            }
+            outfits.put(name, path);
+        }
+        return outfits;
+    }
+
     private void dressRegularRandom(ServerPlayer player, boolean afterSleep) {
         dressRegularRandom(player, afterSleep, false);
     }
