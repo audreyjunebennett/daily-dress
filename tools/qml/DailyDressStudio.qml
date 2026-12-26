@@ -687,6 +687,8 @@ ApplicationWindow {
             readonly property bool modalOpen: resetCorrections.visible || assignAll.visible || overwritePaintDialog.visible || skinNameDialog.visible || paletteNameDialog.visible
             property string material: window.activeMaterial
             property bool markAreas: false
+            property bool styleVisibilityOpen: false
+            readonly property bool visibilityOpen: studio.texturePainting || markAreas || styleVisibilityOpen
             property string styleSampleKey: ""
             readonly property bool marking: !studio.texturePainting && markAreas && !styleSampleKey
             readonly property bool showAtlas: !use3D && (showTexture || studio.texturePainting || markAreas || studio.samplingColor || !!styleSampleKey)
@@ -1423,9 +1425,18 @@ ApplicationWindow {
                                 checked: studio.idleAnimations
                                 onToggled: studio.setIdleAnimations(checked)
                             }
-                            Caption { text: "LAYERS" }
-                            Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
-                            Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
+                            Pill {
+                                objectName: "styleVisibilityToggle"
+                                visible: !studio.texturePainting && !editor.markAreas
+                                text: (editor.styleVisibilityOpen ? "▾" : "▸") + " Visibility"
+                                    + (editor.baseVisible && editor.outerVisible && !editor.hiddenParts.length ? "" : " · Hidden")
+                                active: editor.styleVisibilityOpen
+                                padding: 5; horizontalPadding: 7
+                                onClicked: editor.styleVisibilityOpen = !editor.styleVisibilityOpen
+                            }
+                            Caption { text: "LAYERS"; visible: editor.visibilityOpen }
+                            Toggle { objectName: "baseLayerVisible"; visible: editor.visibilityOpen; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
+                            Toggle { objectName: "outerLayerVisible"; visible: editor.visibilityOpen; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
                             Row {
                                 visible: studio.texturePainting
                                 spacing: 2
@@ -1467,9 +1478,10 @@ ApplicationWindow {
                                     SoftTip { text: "Hold E to erase temporarily"; visible: parent.hovered }
                                 }
                             }
-                            Caption { text: "Body parts" }
+                            Caption { text: "Body parts"; visible: editor.visibilityOpen }
                             Item {
                                 id: partRows
+                                visible: editor.visibilityOpen
                                 Layout.fillWidth: true
                                 implicitHeight: partColumn.implicitHeight
                                 property bool dragCopies: false
