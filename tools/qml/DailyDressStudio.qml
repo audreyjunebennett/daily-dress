@@ -2089,15 +2089,6 @@ ApplicationWindow {
                 LabelText { text: studio.wardrobeName; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
                 Caption { text: studio.wardrobeInfo }
             }
-            Pill { text: "Change wardrobe…"; visible: window.wardrobeAvailable; onClicked: {
-                    const previousSource = studio.wardrobeLocation().source
-                    studio.chooseSource()
-                    if (studio.wardrobeLocation().source !== previousSource) {
-                        wardrobeBack = []
-                        wardrobeForward = []
-                        wardrobeSearch.clear()
-                    }
-                } }
             Pill {
                 objectName: "resetAllPixels"
                 text: "Revert all fixes"
@@ -2251,12 +2242,6 @@ ApplicationWindow {
                         }
                         SoftTip { text: "Review undecided skins · Approve for game, 1 Favorite, or 2 Remove"; delay: 550; visible: parent.hovered }
                     }
-                    Pill {
-                        objectName: "minecraftProfile"
-                        text: "Minecraft profile… " + studio.gameSyncName
-                        visible: !studio.reviewMode
-                        onClicked: studio.connectGameSync()
-                    }
                     Caption {
                         objectName: "reviewProgress"
                         visible: studio.reviewMode
@@ -2398,6 +2383,34 @@ ApplicationWindow {
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 4
+                    Pill {
+                        objectName: "chooseSkinsFolder"
+                        text: "Choose skins folder…"
+                        horizontalPadding: 8; padding: 5
+                        onClicked: {
+                            const previousSource = studio.wardrobeLocation().source
+                            studio.chooseSource()
+                            if (studio.wardrobeLocation().source !== previousSource) {
+                                window.wardrobeBack = []
+                                window.wardrobeForward = []
+                                wardrobeSearch.clear()
+                            }
+                        }
+                        SoftTip { text: "Pick the folder of skin PNGs to browse and edit"; visible: parent.hovered }
+                    }
+                    Pill {
+                        objectName: "minecraftProfile"
+                        text: "Minecraft profile… " + studio.gameSyncName
+                        visible: !studio.reviewMode
+                        horizontalPadding: 8; padding: 5
+                        onClicked: studio.connectGameSync()
+                        SoftTip { text: "Choose the Minecraft instance that receives game-approved looks"; visible: parent.hovered }
+                    }
+                    Rectangle {
+                        visible: !studio.reviewMode
+                        width: 1; height: 20; color: window.line
+                        Layout.leftMargin: 4; Layout.rightMargin: 4
+                    }
                     Caption {
                         text: studio.selectionHeld ? "DECISION · OUTSIDE FILTER" : "DECISION"
                         Layout.rightMargin: 7
@@ -2614,7 +2627,7 @@ ApplicationWindow {
                     }
                     Caption {
                         visible: !studio.hasSkins; anchors.centerIn: parent
-                        text: studio.reviewMode ? studio.selectedName : "No matches. Try another filter or choose a wardrobe."
+                        text: studio.reviewMode ? studio.selectedName : "No matches. Try another filter or choose a skins folder."
                     }
                 }
             }
