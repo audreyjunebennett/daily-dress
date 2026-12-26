@@ -386,20 +386,21 @@ ApplicationWindow {
     component CompareDivider: MouseArea {
         property real fraction: .5
         signal moved(real position)
-        property int gripWidth: 20
-        property int gripHeight: 34
+        readonly property bool compactGrip: window.height < 760 || height < 300
+        property int gripWidth: compactGrip ? 14 : 20
+        property int gripHeight: compactGrip ? 24 : 34
         x: parent.width * fraction - width / 2
-        width: gripWidth + 4; height: parent.height
+        width: Math.max(24, gripWidth + 4); height: parent.height
         cursorShape: Qt.SplitHCursor
         onPositionChanged: function(mouse) {
-            if (pressed) moved(Math.max(.05, Math.min(.95, mapToItem(parent, mouse.x, mouse.y).x / parent.width)))
+            if (pressed) moved(Math.max(0, Math.min(1, mapToItem(parent, mouse.x, mouse.y).x / parent.width)))
         }
         Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 2; height: parent.height; color: window.accent; opacity: .6 }
         Rectangle {
             anchors.centerIn: parent
             width: parent.gripWidth; height: parent.gripHeight
             radius: width / 2; color: "#ffffff"; border.color: window.accent
-            Text { anchors.centerIn: parent; text: "↔"; color: window.accent }
+            Text { anchors.centerIn: parent; text: "↔"; color: window.accent; font.pixelSize: parent.width < 20 ? 10 : 14 }
         }
     }
     component ArmModelPicker: SoftCombo {
@@ -805,7 +806,6 @@ ApplicationWindow {
             property bool showTexture: false
             property bool viewportFailed: false
             property bool compare: true
-            property bool originalOnly: false
             property bool paintCompare: false
             property real comparePosition: window.comparePosition
             property bool showGuides: true
@@ -1246,31 +1246,6 @@ ApplicationWindow {
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
                         Pill {
-                            objectName: "fixPixels3D"
-                            visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
-                            text: editor.use3D ? "Show texture" : "Show 3D"
-                            active: !editor.use3D
-                            background: Rectangle {
-                                radius: height / 2
-                                color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
-                                border.color: parent.visualFocus ? window.accent : "#ded4e7"
-                            }
-                            onClicked: {
-                                studio.endPixelStroke()
-                                if (editor.tool !== "match") editor.tool = "paint"
-                                editor.showTexture = editor.use3D
-                            }
-                        }
-                        Pill {
-                            visible: !studio.texturePainting && !editor.showAtlas
-                            text: "Original"
-                            active: editor.originalOnly
-                            onClicked: {
-                                editor.originalOnly = !editor.originalOnly
-                                if (editor.originalOnly) editor.compare = false
-                            }
-                        }
-                        Pill {
                             objectName: "editorCompare"
                             visible: editor.use3D || !editor.showAtlas
                             text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
@@ -1279,7 +1254,7 @@ ApplicationWindow {
                                 color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
                                 border.color: parent.visualFocus ? window.accent : "#ded4e7"
                             }
-                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else { editor.originalOnly = false; editor.compare = !editor.compare } }
+                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
                             SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
                         }
                         Rectangle {
@@ -1386,7 +1361,7 @@ ApplicationWindow {
                             Layout.fillWidth: true; Layout.fillHeight: true
                             Image {
                                 anchors.fill: parent
-                                source: editor.originalOnly ? studio.originalSource : studio.stageSource
+                                source: studio.stageSource
                                 fillMode: Image.PreserveAspectFit; smooth: false
                             }
                             Item {
@@ -1436,7 +1411,7 @@ ApplicationWindow {
                             filling: editor.fillActive
                             wrapFill: editor.wrapFill
                             matchingColor: !!editor.styleSampleKey || (editor.marking && editor.effectiveTool === "match") || editor.effectiveTool === "sample"
-                            previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : editor.originalOnly ? "Original" : "Styled")
+                            previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
                             comparePosition: editor.comparePosition
                             material: editor.material; layerMode: editor.layerMode; hiddenParts: editor.hiddenParts.join(",")
                         onColorMatched: function(count) {
@@ -1469,6 +1444,27 @@ ApplicationWindow {
                         visible: !studio.samplingColor
                         spacing: 3
                         ArmModelPicker { objectName: "pixelArmModel"; Layout.preferredWidth: 124 }
+                        Pill {
+                            objectName: "fixPixels3D"
+                            visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
+                            text: editor.use3D ? "Show 2D Texture" : "Show 3D"
+                            active: !editor.use3D
+                            padding: 6; horizontalPadding: 9
+                            background: Rectangle {
+                                radius: height / 2
+                                color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
+                                border.color: parent.visualFocus ? window.accent : "#ded4e7"
+                            }
+                            onClicked: {
+                                studio.endPixelStroke()
+                                if (editor.tool !== "match") editor.tool = "paint"
+                                editor.showTexture = editor.use3D
+                            }
+                        }
+                    }
+                    RowLayout {
+                        visible: editor.showAtlas && !studio.samplingColor
+                        spacing: 3
                         Pill {
                             objectName: "atlasGuideToggle"
                             visible: editor.showAtlas; text: "Part labels"; horizontalPadding: 8; padding: 6
@@ -1691,7 +1687,6 @@ ApplicationWindow {
                         visible: !studio.texturePainting && studio.hasSkins && studio.selectedStatus !== "remove"
                         onShowStyled: {
                             editor.compare = false
-                            editor.originalOnly = false
                             editor.showTexture = false
                             editor.markAreas = false
                             editor.styleSampleKey = ""
