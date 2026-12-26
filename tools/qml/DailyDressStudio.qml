@@ -90,7 +90,10 @@ ApplicationWindow {
     }
     function rememberWardrobeLocation() {
         carousel.cancelFlick()
-        wardrobeBack = [...wardrobeBack.slice(-49), currentWardrobeLocation()]
+        pushWardrobeLocation(currentWardrobeLocation())
+    }
+    function pushWardrobeLocation(location) {
+        wardrobeBack = [...wardrobeBack.slice(-49), location]
         wardrobeForward = []
     }
     function changeWardrobeFilter(filter) {
@@ -292,8 +295,8 @@ ApplicationWindow {
         padding: 0
         background: Rectangle {
             radius: width / 2
-            color: historyButton.down ? "#dcd0ee" : historyButton.hovered ? "#eee5f8" : "#f7f2fa"
-            border.color: historyButton.visualFocus ? window.accent : "#dbcee7"
+            color: historyButton.down ? "#eac5cf" : historyButton.hovered ? "#f4dbe2" : "#faeaf0"
+            border.color: historyButton.visualFocus ? "#782a46" : "#c38a9d"
         }
         contentItem: Item {
             Image {
@@ -2477,6 +2480,18 @@ ApplicationWindow {
                             z: 2
                             policy: ScrollBar.AlwaysOn
                             visible: size < 1
+                            property var startLocation: null
+                            onPressedChanged: {
+                                if (pressed) {
+                                    carousel.cancelFlick()
+                                    startLocation = window.currentWardrobeLocation()
+                                } else if (startLocation) {
+                                    const before = startLocation
+                                    startLocation = null
+                                    if (Math.abs(window.currentWardrobeLocation().offset - before.offset) > 1)
+                                        window.pushWardrobeLocation(before)
+                                }
+                            }
                             Accessible.name: "Scroll wardrobe"
                             background: Rectangle { radius: 5; color: "#f1eaf6" }
                             contentItem: Rectangle { radius: 5; color: wardrobeScrollbar.pressed ? "#7957ad" : "#b19ac9" }
