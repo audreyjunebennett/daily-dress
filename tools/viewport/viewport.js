@@ -139,7 +139,7 @@ function start(host) {
     controls.enableDamping = false;
     controls.minZoom = .65;
     controls.maxZoom = 3;
-    controls.mouseButtons = {LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: null};
+    controls.mouseButtons = {LEFT: null, MIDDLE: null, RIGHT: null};
     const original = createTexture(), styled = createTexture();
     const base = new THREE.MeshBasicMaterial({map: styled, vertexColors: true, alphaTest: .001});
     const outer = new THREE.MeshBasicMaterial({
@@ -148,7 +148,7 @@ function start(host) {
     const aspect = () => canvas.clientWidth / Math.max(1, canvas.clientHeight);
     let packet, sourcePixels, styledPixels, geometrySlim, lastYaw, scheduled = false, ready = false;
     let lastPacket = "", lastWidth = 0, lastHeight = 0;
-    let idleTimer = null;
+    let idleTimer = null, idleSeconds = 0, lastIdleFrame = null;
     const idlePose = new THREE.Quaternion();
     const chatPose = new THREE.Quaternion();
     const nextPose = new THREE.Quaternion();
@@ -206,7 +206,13 @@ function start(host) {
             renderer.setSize(w, h, false);
         }
         const animate = host.idleAnimation && !document.hidden;
-        const seconds = time / 1000;
+        if (animate && !orbitPoint) {
+            if (lastIdleFrame !== null) idleSeconds += (time - lastIdleFrame) / 1000;
+            lastIdleFrame = time;
+        } else {
+            lastIdleFrame = null;
+        }
+        const seconds = idleSeconds;
         const chatTime = seconds % 16 - 9;
         const chatWeight = THREE.MathUtils.smoothstep(chatTime, 0, .45)
             * (1 - THREE.MathUtils.smoothstep(chatTime, 2.45, 2.9));
@@ -241,10 +247,10 @@ function start(host) {
             ready = true;
             host.surfaceReady(true);
         }
-        if (animate && idleTimer === null) {
+        if (animate && !orbitPoint && idleTimer === null) {
             idleTimer = setTimeout(() => {
                 idleTimer = null;
-                if (host.idleAnimation && !document.hidden) schedule();
+                if (host.idleAnimation && !document.hidden && !orbitPoint) schedule();
             }, 32);
         }
     }
@@ -419,14 +425,17 @@ function start(host) {
             }
             if (action === "orbitStart") {
                 orbitPoint = {x, y, pan: false};
+                schedule();
                 return;
             }
             if (action === "panStart") {
                 orbitPoint = {x, y, pan: true};
+                schedule();
                 return;
             }
             if (action === "finish") {
                 orbitPoint = null;
+                schedule();
                 return;
             }
             if (action !== "move" || !orbitPoint) return;
@@ -471,6 +480,7 @@ function start(host) {
             if (button === 2 || button === 4) {
                 orbitPoint = {x, y, pan: action === "pan"};
                 clearHover();
+                schedule();
             } else if (host.canPaint && button === 1) {
                 stroke = {token: packet.token, previous: {x, y},
                           restore: false, mode, layer: host.paintLayer, seen: new Set()};
@@ -478,7 +488,11 @@ function start(host) {
                 setHover(x, y);
             }
         } else if (action === "move") {
-            if (orbitPoint && (button & 2) === 0) { orbitPoint = null; endStroke(); }
+            if (orbitPoint && (button & 2) === 0) {
+                orbitPoint = null;
+                endStroke();
+                schedule();
+            }
             if (orbitPoint?.pan) {
                 const units = (camera.top - camera.bottom) / (camera.zoom * Math.max(1, canvas.clientHeight));
                 const shift = new THREE.Vector3(orbitPoint.x - x, y - orbitPoint.y, 0)
@@ -519,13 +533,18 @@ function start(host) {
         } else if (action === "finish") {
             endStroke();
             orbitPoint = null;
+            schedule();
         }
     };
     canvas.addEventListener("webglcontextlost", () => {
         endStroke();
         host.surfaceReady(false);
     });
-    window.addEventListener("blur", endStroke);
+    window.addEventListener("blur", () => {
+        endStroke();
+        orbitPoint = null;
+        schedule();
+    });
     new ResizeObserver(schedule).observe(canvas);
     controls.addEventListener("change", schedule);
     host.idleAnimationChanged.connect(schedule);
