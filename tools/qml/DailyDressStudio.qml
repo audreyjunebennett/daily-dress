@@ -1276,7 +1276,10 @@ ApplicationWindow {
                             Layout.fillWidth: true; Layout.fillHeight: true
                             source: studio.editorSource
                             panTool: editor.effectiveTool === "pan"; selectTool: editor.effectiveTool === "select"
-                            atlasGuides: editor.showGuides && !studio.samplingColor ? studio.atlasGuides : []
+                            filterAtlas: true
+                            showGuides: editor.showGuides && !studio.samplingColor
+                            atlasGuides: studio.atlasGuides.filter(part => !editor.hiddenParts.includes(part.label)
+                                && (part.outer ? editor.outerVisible : editor.baseVisible))
                             matchTool: !!editor.styleSampleKey || editor.fillActive || editor.effectiveTool === "match" || editor.effectiveTool === "sample"
                             onPaintCell: function(x, y, restore) {
                                 if (!editor.activeFocus) editor.forceActiveFocus()

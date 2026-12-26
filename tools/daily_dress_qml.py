@@ -175,6 +175,10 @@ class SkinImages(QQuickImageProvider):
                 image = self.studio._frames[2] if self.studio._frames and len(self.studio._frames) > 2 else QImage()
             elif parts[0] == "editor":
                 image = self.studio._editor_image
+                if len(parts) == 6 and not image.isNull():
+                    x, y, width, height = map(int, parts[2:])
+                    scale = image.width() // 64
+                    image = image.copy(x * scale, y * scale, width * scale, height * scale)
             elif parts[0] == "face":
                 with Image.open(self.studio.all_skins[int(parts[-1])].path) as source:
                     image = pil_to_qimage(render_front_face(source, scale=8))
@@ -1645,7 +1649,8 @@ class StudioBridge(QObject):
         slim = resolve_skin_model(self._editor_texture, self.selectedArmModel) == "slim"
         return [
             {"label": name, "outer": outer, "x": x, "y": y,
-             "width": 2 * (width + depth), "height": depth + height}
+             "width": 2 * (width + depth), "height": depth + height,
+             "capInset": depth, "capWidth": 2 * width, "capHeight": depth}
             for name, base, overlay, width, depth, height in player_uv_parts(slim)
             for outer, (x, y) in ((False, base), (True, overlay))
         ]
@@ -1736,6 +1741,7 @@ class StudioBridge(QObject):
         except (OSError, ValueError) as error:
             self._editor_error = "Couldn’t open texture — " + str(error)
             self.editorChanged.emit()
+        self.armModelChanged.emit()
         self.historyChanged.emit()
 
     @Property(bool, notify=editorChanged)
