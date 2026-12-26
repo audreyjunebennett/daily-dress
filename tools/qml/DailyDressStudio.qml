@@ -1028,45 +1028,62 @@ ApplicationWindow {
                         }
                     }
                     onClicked: skinActions.open()
-                    Menu {
+                    Popup {
                         id: skinActions
                         objectName: "skinActionsMenu"
                         parent: skinActionsButton
                         popupType: Popup.Item
                         x: skinActionsButton.width - width
                         y: skinActionsButton.height
+                        margins: 8
+                        width: 270
+                        padding: 5
+                        focus: true
                         background: SoftPopupSurface {}
-                        MenuItem { text: "Rename…"; onTriggered: skinNameDialog.start("rename") }
-                        MenuItem {
-                            objectName: "duplicateLook"
-                            text: "Duplicate look"
-                            enabled: !studio.texturePainting
-                            onTriggered: studio.duplicateLook()
-                        }
-                        MenuItem {
-                            objectName: "saveStyledAsNewSkin"
-                            text: "Save styled as new skin…"
-                            enabled: !studio.texturePainting && !studio.previewBusy && !studio.previewError
-                            onTriggered: skinNameDialog.start("styled")
-                        }
-                        MenuItem {
-                            objectName: "markShadingBase"
-                            text: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
-                                  ? "Remove as shading base" : "Make shading base"
-                            onTriggered: studio.toggleShadingBase()
-                        }
-                        MenuSeparator { visible: editor.use3D && editor.marking }
-                        MenuItem {
-                            text: "Record area review from this angle"
-                            visible: editor.use3D && editor.marking
-                            enabled: fixViewport.ready
-                            onTriggered: fixViewport.queueAction("approve", 0)
-                        }
-                        MenuItem {
-                            text: "Record area review from all angles"
-                            visible: editor.use3D && editor.marking
-                            enabled: fixViewport.ready
-                            onTriggered: fixViewport.queueAction("approveAll", 0)
+                        contentItem: Column {
+                            spacing: 2
+                            Pill {
+                                objectName: "renameSkinAction"
+                                width: parent.width
+                                text: "Rename…"
+                                onClicked: { skinActions.close(); skinNameDialog.start("rename") }
+                            }
+                            Pill {
+                                width: parent.width
+                                objectName: "duplicateLook"
+                                text: "Duplicate look"
+                                enabled: !studio.texturePainting
+                                onClicked: { skinActions.close(); studio.duplicateLook() }
+                            }
+                            Pill {
+                                width: parent.width
+                                objectName: "saveStyledAsNewSkin"
+                                text: "Save styled as new skin…"
+                                enabled: !studio.texturePainting && !studio.previewBusy && !studio.previewError
+                                onClicked: { skinActions.close(); skinNameDialog.start("styled") }
+                            }
+                            Pill {
+                                width: parent.width
+                                objectName: "markShadingBase"
+                                text: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
+                                      ? "Remove as shading base" : "Make shading base"
+                                onClicked: { skinActions.close(); studio.toggleShadingBase() }
+                            }
+                            Rectangle { width: parent.width; height: 1; color: "#ded4e7"; visible: editor.use3D && editor.marking }
+                            Pill {
+                                width: parent.width
+                                text: "Record area review from this angle"
+                                visible: editor.use3D && editor.marking
+                                enabled: fixViewport.ready
+                                onClicked: { skinActions.close(); fixViewport.queueAction("approve", 0) }
+                            }
+                            Pill {
+                                width: parent.width
+                                text: "Record area review from all angles"
+                                visible: editor.use3D && editor.marking
+                                enabled: fixViewport.ready
+                                onClicked: { skinActions.close(); fixViewport.queueAction("approveAll", 0) }
+                            }
                         }
                     }
                 }
