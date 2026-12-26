@@ -196,6 +196,7 @@ ApplicationWindow {
             x: combo.width - width - 10
             y: (combo.height - height) / 2
         }
+        property var optionSwatches: []
         delegate: ItemDelegate {
             id: choice
             required property int index
@@ -206,15 +207,42 @@ ApplicationWindow {
             highlighted: combo.highlightedIndex === index
             hoverEnabled: true
             horizontalPadding: 8
-            contentItem: Text {
-                text: choice.text
-                textFormat: Text.PlainText
-                font.family: combo.font.family
-                font.pixelSize: combo.font.pixelSize
-                font.weight: choice.index === combo.currentIndex ? Font.DemiBold : Font.Normal
-                color: choice.index === combo.currentIndex ? window.accent : window.ink
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
+            readonly property var swatches: combo.optionSwatches[index] || []
+            contentItem: RowLayout {
+                spacing: 6
+                Text {
+                    Layout.fillWidth: true
+                    text: choice.text
+                    textFormat: Text.PlainText
+                    font.family: combo.font.family
+                    font.pixelSize: combo.font.pixelSize
+                    font.weight: choice.index === combo.currentIndex ? Font.DemiBold : Font.Normal
+                    color: choice.index === combo.currentIndex ? window.accent : window.ink
+                    elide: Text.ElideRight
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Row {
+                    spacing: 3
+                    visible: choice.swatches.length > 0
+                    Repeater {
+                        model: choice.swatches
+                        Rectangle {
+                            required property var modelData
+                            width: 15; height: 15; radius: 4
+                            color: modelData.hex || "#fff"
+                            border.color: "#d8cce1"
+                            Text {
+                                anchors.centerIn: parent
+                                visible: !modelData.hex
+                                text: "–"; color: window.muted; font.pixelSize: 10
+                            }
+                            HoverHandler { id: swatchHover }
+                            ToolTip.visible: swatchHover.hovered
+                            ToolTip.delay: 450
+                            ToolTip.text: modelData.label + (modelData.hex ? " " + modelData.hex : " stays as is")
+                        }
+                    }
+                }
             }
             background: Rectangle {
                 radius: 8
@@ -1140,6 +1168,12 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             objectName: "wholePalettePicker"
                             model: ["Apply whole palette…", ...studio.savedPalettes.map(item => item.name)]
+                            optionSwatches: [[], ...studio.savedPalettes.map(palette => [
+                                {label: "Hair", hex: palette.colors.hairColor},
+                                {label: "Skin", hex: palette.colors.skinColor},
+                                {label: "Outfit", hex: palette.colors.outfitColor},
+                                {label: "Accessories", hex: palette.colors.accessoryColor}
+                            ])]
                             onActivated: function(index) {
                                 const name = index > 0 ? textAt(index) : ""
                                 currentIndex = 0
