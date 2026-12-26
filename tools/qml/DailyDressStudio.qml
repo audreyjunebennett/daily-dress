@@ -540,6 +540,16 @@ ApplicationWindow {
                 SoftTip { text: wheelButton.text; visible: wheelButton.hovered }
             }
         }
+        SoftCombo {
+            Layout.fillWidth: true
+            readonly property var palettes: studio.savedPalettes.filter(item => !!item.colors[tint.colorKey])
+            visible: palettes.length > 0
+            model: ["Palette swatch…", ...palettes.map(item => item.name)]
+            onActivated: {
+                if (currentIndex > 0) studio.applyPalette(currentText, tint.colorKey)
+                currentIndex = 0
+            }
+        }
         RecentSwatches {
             colorKey: tint.colorKey
             visible: studio.hasSkins && studio.recentColors.length > 0
@@ -565,10 +575,39 @@ ApplicationWindow {
                 }
                 SoftTip { text: "Choosing eyes does not change hair or skin tone"; visible: parent.hovered }
             }
+            SoftCombo {
+                id: favoriteEyesPicker
+                Layout.fillWidth: true
+                model: ["Favorite Eyes…", ...studio.eyeDesignNames]
+            }
+            RowLayout {
+                visible: favoriteEyesPicker.currentIndex > 0
+                Pill {
+                    text: "Apply"; padding: 5; horizontalPadding: 8
+                    onClicked: studio.loadEyeDesign(favoriteEyesPicker.currentText)
+                }
+                Pill {
+                    text: "Edit favorite"; padding: 5; horizontalPadding: 8
+                    onClicked: studio.editFavoriteEye(favoriteEyesPicker.currentText)
+                }
+            }
+            Pill {
+                text: "Original eyes"
+                visible: studio.styleOptions.eyesEnabled
+                padding: 5
+                onClicked: studio.setStyleToggle("eyesEnabled", false)
+            }
             RowLayout {
                 spacing: 3
                 Pill { objectName: "designEyes"; text: "Design Eyes"; active: true; horizontalPadding: 8; padding: 7; enabled: studio.hasSkins; onClicked: studio.openEyes() }
                 Pill { text: "Placement " + (window.eyePlacementOpen ? "▾" : "▸"); horizontalPadding: 6; padding: 7; onClicked: window.eyePlacementOpen = !window.eyePlacementOpen }
+            }
+            Row {
+                visible: window.eyePlacementOpen && studio.styleOptions.eyesEnabled
+                spacing: 3
+                Pill { text: "↑"; padding: 5; Accessible.name: "Move eyes up"; onClicked: studio.nudgeEyes(-1) }
+                Pill { text: "↓"; padding: 5; Accessible.name: "Move eyes down"; onClicked: studio.nudgeEyes(1) }
+                Pill { text: "Reset"; padding: 5; onClicked: studio.nudgeEyes(-studio.styleOptions.eyeOffset) }
             }
             Toggle { visible: window.eyePlacementOpen; text: "Show over bangs"; checked: studio.styleOptions.eyesOverBangs; enabled: studio.hasEyeReference; onToggled: studio.setStyleToggle("eyesOverBangs", checked) }
             Toggle { visible: window.eyePlacementOpen; text: "Keep 3D lashes"; checked: studio.styleOptions.keep3DLashes; enabled: studio.hasEyeReference; onToggled: studio.setStyleToggle("keep3DLashes", checked) }
@@ -616,7 +655,7 @@ ApplicationWindow {
         id: pixelWorkspace
         ColumnLayout {
             id: editor
-            readonly property bool modalOpen: resetCorrections.visible || assignAll.visible || overwritePaintDialog.visible || skinNameDialog.visible
+            readonly property bool modalOpen: resetCorrections.visible || assignAll.visible || overwritePaintDialog.visible || skinNameDialog.visible || paletteNameDialog.visible
             property string material: window.activeMaterial
             property bool markAreas: false
             property string styleSampleKey: ""
@@ -989,6 +1028,19 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+                        SoftCombo {
+                            visible: studio.savedPalettes.length > 0
+                            Layout.fillWidth: true
+                            model: ["Apply palette…", ...studio.savedPalettes.map(item => item.name)]
+                            onActivated: {
+                                if (currentIndex > 0) studio.applyPalette(currentText, "")
+                                currentIndex = 0
+                            }
+                        }
+                        Pill {
+                            text: "Save palette…"; padding: 5; horizontalPadding: 8
+                            onClicked: paletteNameDialog.open()
                         }
                         Loader {
                             Layout.fillWidth: true
@@ -1538,21 +1590,76 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 SoftCombo {
                     Layout.preferredWidth: 145
-                    model: ["Load design…", ...studio.eyeDesignNames]
+                    visible: !studio.editingFavoriteEye
+                    model: ["Load favorite…", ...studio.eyeDesignNames]
                     onActivated: { if (currentIndex > 0) studio.loadEyeDesign(currentText); currentIndex = 0 }
                 }
-                Pill { text: "Save design…"; horizontalPadding: 7; onClicked: designName.open() }
+                Pill {
+                    visible: !!studio.editingFavoriteEye
+                    text: "Save changes"; horizontalPadding: 7
+                    onClicked: {
+                        eyeSaveStatus.text = studio.saveEyeDesign(studio.editingFavoriteEye, true) || "Favorite updated."
+                    }
+                }
+                Pill { text: studio.editingFavoriteEye ? "Save as new favorite…" : "Save as favorite…"; horizontalPadding: 7; onClicked: designName.open() }
             }
             Caption { text: studio.editorError || "Paint in the eye band · Right restores reference · Scroll to zoom"; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
+            Caption { id: eyeSaveStatus; visible: !!text; text: ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Dialog {
                 id: designName
-                title: "Name this eye design"
+                title: "Name favorite eyes"
                 anchors.centerIn: Overlay.overlay
                 modal: true
-                standardButtons: Dialog.Save | Dialog.Cancel
-                onOpened: { designField.text = ""; designField.forceActiveFocus() }
-                onAccepted: studio.saveEyeDesign(designField.text)
-                TextField { id: designField; placeholderText: "e.g. Rose sparkle"; maximumLength: 60; onAccepted: designName.accept() }
+                function submit() {
+                    designError.text = studio.saveEyeDesign(designField.text)
+                    if (!designError.text) {
+                        eyeSaveStatus.text = "Favorite saved."
+                        close()
+                    }
+                }
+                onOpened: { designField.clear(); designError.text = ""; designField.forceActiveFocus() }
+                ColumnLayout {
+                    TextField {
+                        id: designField
+                        Layout.preferredWidth: 255
+                        placeholderText: "e.g. Rose sparkle"
+                        maximumLength: 60
+                        onAccepted: designName.submit()
+                    }
+                    LabelText { id: designError; visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                    Row {
+                        Layout.alignment: Qt.AlignRight
+                        Pill { text: "Cancel"; onClicked: designName.close() }
+                        Pill { text: "Save"; active: true; onClicked: designName.submit() }
+                    }
+                }
+            }
+        }
+    }
+    Dialog {
+        id: paletteNameDialog
+        objectName: "paletteNameDialog"
+        title: "Save palette"
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        function submit() {
+            paletteError.text = studio.savePalette(paletteName.text)
+            if (!paletteError.text) close()
+        }
+        onOpened: { paletteName.clear(); paletteError.text = ""; paletteName.forceActiveFocus() }
+        ColumnLayout {
+            TextField {
+                id: paletteName
+                Layout.preferredWidth: 270
+                maximumLength: 60
+                placeholderText: "Palette name"
+                onAccepted: paletteNameDialog.submit()
+            }
+            LabelText { id: paletteError; visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Row {
+                Layout.alignment: Qt.AlignRight
+                Pill { text: "Cancel"; onClicked: paletteNameDialog.close() }
+                Pill { text: "Save"; active: true; onClicked: paletteNameDialog.submit() }
             }
         }
     }

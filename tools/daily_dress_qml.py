@@ -226,7 +226,7 @@ class StudioBridge(QObject):
             self.settings = settings if isinstance(settings, dict) else {}
         except (OSError, ValueError):
             self.settings = {}
-        for key in ("references", "styles", "eyeDesigns"):
+        for key in ("references", "styles", "eyeDesigns", "savedPalettes"):
             if not isinstance(self.settings.get(key), dict):
                 self.settings[key] = {}
         saved_source = self.settings.get("source")
@@ -238,6 +238,10 @@ class StudioBridge(QObject):
         self.reference_relative = ""
         self._search = self._status_filter = self._tag_filter = ""
         self._pending_cross_skin_undo = None
+        self._favorite_eye_original = None
+        self._favorite_eye_name = ""
+        self._favorite_eye_undo = []
+        self._favorite_eye_redo = []
         self._review_mode = False
         self._review_origin = None
         self._review_remaining = 0
@@ -580,12 +584,16 @@ class StudioBridge(QObject):
 
     @Property(bool, notify=historyChanged)
     def canUndo(self):
+        if self._favorite_eye_original is not None:
+            return bool(self._favorite_eye_undo)
         if self.texturePainting:
             return bool(self._texture_history.get((self.source, self._editor_relative), ([], []))[0])
         return bool(self._undo)
 
     @Property(bool, notify=historyChanged)
     def canRedo(self):
+        if self._favorite_eye_original is not None:
+            return bool(self._favorite_eye_redo)
         if self.texturePainting:
             return bool(self._texture_history.get((self.source, self._editor_relative), ([], []))[1])
         return bool(self._redo)
@@ -759,6 +767,8 @@ class StudioBridge(QObject):
         options = self.options if skin.relative == self._style_relative else clean_style(
             {"hairEnabled": True, "skinEnabled": True, **(self.picker.style(skin.relative) or {})}
         )
+        if not editing and self._favorite_eye_original is not None and skin.relative == self._style_relative:
+            options = self._favorite_eye_original["options"]
         details = self.picker.details(skin.relative)
         base_key = options.get("shadingBase")
         if base_key and self.picker.is_shading_base(base_key):
@@ -1353,6 +1363,17 @@ class StudioBridge(QObject):
 
     def _history(self, undo, confirmed_action=None):
         self.endPixelStroke()
+        if self._favorite_eye_original is not None:
+            self.endStyleEdit()
+            undo_stack, redo_stack = self._favorite_eye_undo, self._favorite_eye_redo
+            stack, other = (undo_stack, redo_stack) if undo else (redo_stack, undo_stack)
+            if stack:
+                other.append(self._style_snapshot())
+                self._restore_eye_session_options(stack.pop())
+                self._redraw_eyes()
+                self._refresh_preview()
+                self.historyChanged.emit()
+            return
         if self.texturePainting:
             key = (self.source, self._editor_relative)
             undo_stack, redo_stack = self._texture_history.get(key, ([], []))
@@ -1857,6 +1878,13 @@ class StudioBridge(QObject):
     def closeEditor(self):
         self.endPixelStroke()
         self.endStyleEdit()
+        was_editing_favorite = self._favorite_eye_original is not None
+        if was_editing_favorite:
+            self._restore_eye_session_options(self._favorite_eye_original)
+            self._favorite_eye_original = None
+            self._favorite_eye_name = ""
+            self._favorite_eye_undo.clear()
+            self._favorite_eye_redo.clear()
         if self._editor_mode:
             was_painting = self.texturePainting
             self._texture_painting = False
@@ -1868,7 +1896,7 @@ class StudioBridge(QObject):
             self._editor_image = QImage()
             self.editorChanged.emit()
             self.historyChanged.emit()
-            if was_painting:
+            if was_painting or was_editing_favorite:
                 self._refresh_preview()
             self.gameApprovalChanged.emit()
 
@@ -2377,6 +2405,85 @@ class StudioBridge(QObject):
         if name in EYE_MATERIALS.values():
             self._change_style(**{name: ""})
 
+    def _saved_palettes(self):
+        palettes = self.settings["savedPalettes"].setdefault(str(self.source), {})
+        return palettes if isinstance(palettes, dict) else {}
+
+    @Property("QVariantList", notify=styleChanged)
+    def savedPalettes(self):
+        return [{"name": name, "colors": colors} for name, colors in sorted(self._saved_palettes().items())
+                if isinstance(colors, dict)]
+
+    @Slot(str, result=str)
+    def savePalette(self, name):
+        name = name.strip()
+        if not name or len(name) > 60 or not name.isprintable():
+            return "Enter a palette name."
+        palettes = self._saved_palettes()
+        if name in palettes:
+            return "That palette name is already used."
+        options = self.styleOptions
+        colors = {
+            material + "Color": options[material + "Color"]
+            for material in ("hair", "skin", "outfit", "accessory")
+            if options[material + "Enabled"] and options.get(material + "TargetAvailable", True)
+        }
+        if not colors:
+            return "Choose at least one style color first."
+        palettes[name] = colors
+        if not self._save_settings():
+            palettes.pop(name)
+            return "Couldn’t save the palette."
+        self.styleChanged.emit()
+        return ""
+
+    @Slot(str, str)
+    def applyPalette(self, name, only):
+        colors = self._saved_palettes().get(name)
+        if not isinstance(colors, dict):
+            return
+        change = {}
+        for material in ("hair", "skin", "outfit", "accessory"):
+            key = material + "Color"
+            if (only and key != only) or key not in colors:
+                continue
+            try:
+                color = "#%02X%02X%02X" % parse_hex_color(colors[key])
+            except (ValueError, AttributeError, TypeError):
+                continue
+            change.update({key: color, material + "Enabled": True})
+            if material in ("hair", "skin"):
+                change[material + "Mode"] = "custom"
+        self.endStyleEdit()
+        self._change_style(**change)
+
+    @Property(str, notify=editorChanged)
+    def editingFavoriteEye(self):
+        return self._favorite_eye_name
+
+    def _restore_eye_session_options(self, snapshot):
+        self.options = dict(snapshot["options"])
+        self._hair_hsl = snapshot["hsl"]
+        self._extra_hsl = dict(snapshot["extra_hsl"])
+        self.styleChanged.emit()
+
+    @Slot(str)
+    def editFavoriteEye(self, name):
+        saved = self._eye_designs().get(name)
+        if not isinstance(saved, dict) or not self.current_skin():
+            return
+        self.openEyes()
+        self._favorite_eye_original = self._style_snapshot()
+        self._favorite_eye_name = name
+        self.loadEyeDesign(name)
+        self._favorite_eye_undo.clear()
+        self.historyChanged.emit()
+        self.editorChanged.emit()
+
+    @Slot(int)
+    def nudgeEyes(self, step):
+        self._change_style(eyeOffset=max(-2, min(2, self.options["eyeOffset"] + step)))
+
     def _eye_designs(self):
         designs = self.settings["eyeDesigns"].get(str(self.source))
         if not isinstance(designs, dict):
@@ -2388,29 +2495,34 @@ class StudioBridge(QObject):
     def eyeDesignNames(self):
         return sorted(self._eye_designs())
 
-    @Slot(str)
-    def saveEyeDesign(self, name):
+    @Slot(str, result=str)
+    @Slot(str, bool, result=str)
+    def saveEyeDesign(self, name, replace=False):
         name = name.strip()[:60]
-        if not name:
-            return
+        if not name or not name.isprintable():
+            return "Enter a favorite name."
         self.endEyeStroke()
-        if name in self._eye_designs():
-            self._status = "That eye design name is already used"
-            self.statusChanged.emit()
-            return
+        designs = self._eye_designs()
+        if name in designs and not (replace and name == self._favorite_eye_name):
+            return "That favorite name is already used."
         base = self._base_eyes()
         if base is None or not design_eyes(base, self.options)[0].features:
-            self._status = "Paint at least one eye pixel before saving"
-            self.statusChanged.emit()
-            return
-        keys = ("eyeMirror", "eyePixels", *EYE_MATERIALS.values())
-        self._eye_designs()[name] = {
+            return "Paint at least one eye pixel before saving."
+        keys = ("eyeMirror", "eyePixels", "eyesOverBangs", "keep3DLashes", *EYE_MATERIALS.values())
+        previous = designs.get(name)
+        designs[name] = {
             **{key: self.options[key] for key in keys},
             "eyeBase": freeze_eye_template(base),
             "eyeReference": "@saved:" + name,
         }
+        if not self._save_settings():
+            if previous is None:
+                designs.pop(name)
+            else:
+                designs[name] = previous
+            return "Couldn’t save the favorite."
         self.styleChanged.emit()
-        self._schedule_save()
+        return ""
 
     @Slot(str)
     def loadEyeDesign(self, name):
@@ -2419,7 +2531,8 @@ class StudioBridge(QObject):
             self.endStyleEdit()
             design = clean_style(saved)
             keys = ("eyeReference", "eyeBase", "eyeMirror", "eyePixels", *EYE_MATERIALS.values())
-            self._change_style(eyesEnabled=True, **{key: design[key] for key in keys})
+            settings = {key: design[key] for key in (*keys, "eyesOverBangs", "keep3DLashes") if key in saved}
+            self._change_style(eyesEnabled=True, **settings)
 
     @Slot(result=bool)
     def setReference(self):
@@ -2523,7 +2636,11 @@ class StudioBridge(QObject):
 
     def _record_style(self, before):
         after = self._style_snapshot()
-        if before != after and self._style_relative is not None:
+        if before != after and self._favorite_eye_original is not None:
+            self._favorite_eye_undo.append(before)
+            self._favorite_eye_redo.clear()
+            self.historyChanged.emit()
+        elif before != after and self._style_relative is not None:
             self._stage_style(self._style_relative, after["options"])
             self._undo.append(("style", self._style_relative, before, after))
             self._redo.clear()
@@ -2542,7 +2659,7 @@ class StudioBridge(QObject):
             self._record_style(before)
             for name in ("hairColor", "skinColor", "outfitColor", "accessoryColor", *EYE_MATERIALS.values()):
                 color = self.options[name]
-                if color and before["options"][name] != color:
+                if self._favorite_eye_original is None and color and before["options"][name] != color:
                     self._remember_color(color)
 
     def _change_style(self, **change):

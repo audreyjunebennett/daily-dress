@@ -27,7 +27,7 @@ DEFAULT_STYLE = {
     "skinEnabled": False, "skinColor": "#E8BAA2", "skinMode": "reference",
     "outfitEnabled": False, "outfitColor": "#B587D1",
     "accessoryEnabled": False, "accessoryColor": "#C994BA",
-    "eyeReference": "", "eyeMirror": True, "eyePixels": {}, "eyeBase": {},
+    "eyeReference": "", "eyeOffset": 0, "eyeMirror": True, "eyePixels": {}, "eyeBase": {},
     "irisColor": "", "linerColor": "", "whiteColor": "",
     "shadingBase": "",
 }
@@ -41,6 +41,8 @@ def clean_style(saved):
         value = saved.get(key, default)
         if isinstance(default, bool):
             result[key] = value if isinstance(value, bool) else default
+        elif key == "eyeOffset":
+            result[key] = max(-2, min(2, value)) if type(value) is int else default
         elif key in ("eyeReference", "shadingBase"):
             result[key] = value if isinstance(value, str) else default
         elif key == "eyePixels":
@@ -131,6 +133,7 @@ def styled_texture(original, reference, options, details, corrections, eye_refer
         target_accessory_color=parse_hex_color(options["accessoryColor"]) if options.get("accessoryEnabled") else None,
         eyes_over_bangs=options["eyesOverBangs"],
         preserve_hat_layer_lashes=options["keep3DLashes"],
+        eye_offset=options.get("eyeOffset", 0),
         category_overrides=corrections,
         adaptive_detection=True,
         suppress_hair=details.get("hair_mode") == "none",

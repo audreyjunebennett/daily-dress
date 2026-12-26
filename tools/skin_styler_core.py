@@ -2005,6 +2005,7 @@ def apply_face_template(
     preserve_hat_layer_lashes: bool = True,
     *,
     protected_hair: set[tuple[int, int]] | None = None,
+    eye_offset: int = 0,
 ) -> Image.Image:
     styled, _ = normalize_skin(styled)
     original, _ = normalize_skin(original)
@@ -2016,7 +2017,8 @@ def apply_face_template(
     fill = face_fill_color or (template.skin_color if match_reference_skin_tone else destination_skin)
     original_anchor = detect_eye_anchor(original, destination_skin)
     destination_anchor = STANDARD_EYE_ANCHOR
-    vertical_shift = destination_anchor - template.anchor_y
+    vertical_shift = destination_anchor - template.anchor_y + eye_offset
+    placement_top, placement_bottom = (FACE_FRONT[1], FACE_FRONT[3]) if eye_offset else (EYE_SEARCH_BOX[1], EYE_SEARCH_BOX[3])
     liner_candidates = [
         color
         for (x, _y), color in template.features.items()
@@ -2050,7 +2052,7 @@ def apply_face_template(
     for (x, y), color in template.features.items():
         coordinate = (x, y + vertical_shift)
         if (
-            EYE_SEARCH_BOX[1] <= coordinate[1] < EYE_SEARCH_BOX[3]
+            placement_top <= coordinate[1] < placement_bottom
             and coordinate not in protected_hair
             and (eyes_over_bangs or coordinate not in original_hair_mask)
         ):
@@ -2076,7 +2078,7 @@ def apply_face_template(
     if eyes_over_bangs:
         for x, y in template.features:
             coordinate = (x, y + vertical_shift)
-            if EYE_SEARCH_BOX[1] <= coordinate[1] < EYE_SEARCH_BOX[3]:
+            if placement_top <= coordinate[1] < placement_bottom:
                 overlay = (coordinate[0] + overlay_offset, coordinate[1])
                 if overlay in protected_hair:
                     continue
@@ -2104,6 +2106,7 @@ def style_skin(
     category_overrides: dict[tuple[int, int], str] | None = None,
     adaptive_detection: bool = False,
     suppress_hair: bool = False,
+    eye_offset: int = 0,
 ) -> tuple[Image.Image, set[tuple[int, int]], bool]:
     normalized, was_normalized = normalize_skin(image)
     effective_tolerance = recommended_hair_tolerance(normalized, tolerance) if adaptive_detection else tolerance
@@ -2163,6 +2166,7 @@ def style_skin(
             eyes_over_bangs,
             preserve_hat_layer_lashes,
             protected_hair=dark_strands,
+            eye_offset=eye_offset,
         )
     return styled, effective_hair_mask, was_normalized
 
