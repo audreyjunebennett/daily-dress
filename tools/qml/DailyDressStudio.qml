@@ -15,17 +15,15 @@ ApplicationWindow {
     property color muted: "#83798d"
     property color accent: "#795ab6"
     property color line: "#eee6f2"
-    property bool inspectorOpen: true
     property string activeMaterial: "hair"
     onActiveMaterialChanged: {
         if (inspectorScroll && inspectorScroll.contentItem)
             inspectorScroll.contentItem.contentY = 0
     }
     property bool eyePlacementOpen: false
-    readonly property bool showMaterialCounts: inspectorOpen && !activeWorkspace
+    readonly property bool showMaterialCounts: studio.editorMode === "pixels" && !studio.texturePainting
         && (activeMaterial === "outfit" || activeMaterial === "accessory")
     onShowMaterialCountsChanged: studio.setMaterialInspection(showMaterialCounts)
-    property string viewMode: "Compare"
     property real comparePosition: .5
     property real mainSplit: .68
     property bool splitWasDragged: false
@@ -59,7 +57,10 @@ ApplicationWindow {
     onHeightChanged: Qt.callLater(refit)
     onWidthChanged: Qt.callLater(refit)
     onScreenChanged: Qt.callLater(refit)
-    Component.onCompleted: Qt.callLater(refit)
+    function ensureStyleWorkspace() {
+        if (!window.allowClose && studio.hasSkins && studio.editorMode === "") studio.openPixels()
+    }
+    Component.onCompleted: { Qt.callLater(refit); Qt.callLater(ensureStyleWorkspace) }
     onClosing: function(close) {
         if (allowClose) return
         close.accepted = false
@@ -569,10 +570,6 @@ ApplicationWindow {
         }
     }
     Component {
-        id: colorInspector
-        MaterialPane { material: window.activeMaterial }
-    }
-    Component {
         id: eyesInspector
         ColumnLayout {
             spacing: 5
@@ -713,6 +710,7 @@ ApplicationWindow {
             property bool showTexture: false
             property bool viewportFailed: false
             property bool compare: true
+            property bool originalOnly: false
             property bool paintCompare: false
             property real comparePosition: window.comparePosition
             property bool showGuides: true
@@ -975,7 +973,12 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillWidth: true }
-                    Caption { text: studio.selectedName; Layout.minimumWidth: 0; Layout.maximumWidth: 250; elide: Text.ElideRight }
+                Caption {
+                    text: studio.selectedName; Layout.minimumWidth: 0; Layout.maximumWidth: 250; elide: Text.ElideRight
+                    TapHandler { enabled: studio.hasSkins; onTapped: skinNameDialog.start("rename") }
+                    HoverHandler { id: skinNameHover; cursorShape: Qt.PointingHandCursor }
+                    SoftTip { text: studio.selectedName + " · Click to rename"; visible: skinNameHover.hovered }
+                }
                 Caption { visible: !studio.samplingColor && !studio.texturePainting; text: studio.correctionCount + " corrected" }
                 Pill {
                     visible: studio.samplingTarget === "hair color" || studio.samplingTarget === "skin tone"
@@ -1104,6 +1107,15 @@ ApplicationWindow {
                             }
                         }
                         Pill {
+                            visible: !studio.texturePainting && !editor.showAtlas
+                            text: "Original"
+                            active: editor.originalOnly
+                            onClicked: {
+                                editor.originalOnly = !editor.originalOnly
+                                if (editor.originalOnly) editor.compare = false
+                            }
+                        }
+                        Pill {
                             objectName: "editorCompare"
                             visible: editor.use3D || !editor.showAtlas
                             text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
@@ -1112,7 +1124,7 @@ ApplicationWindow {
                                 color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
                                 border.color: parent.visualFocus ? window.accent : "#ded4e7"
                             }
-                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
+                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else { editor.originalOnly = false; editor.compare = !editor.compare } }
                             SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
                         }
                         Rectangle {
@@ -1219,7 +1231,7 @@ ApplicationWindow {
                             Layout.fillWidth: true; Layout.fillHeight: true
                             Image {
                                 anchors.fill: parent
-                                source: studio.stageSource
+                                source: editor.originalOnly ? studio.originalSource : studio.stageSource
                                 fillMode: Image.PreserveAspectFit; smooth: false
                             }
                             Item {
@@ -1260,6 +1272,8 @@ ApplicationWindow {
                             Layout.fillWidth: true; Layout.fillHeight: true
                             requested: !studio.samplingColor && !editor.viewportFailed
                             editing: true
+                            idleAnimation: studio.idleAnimations && !studio.texturePainting && !editor.markAreas
+                                           && !editor.styleSampleKey && window.visible
                             painting: !editor.modalOpen && (studio.texturePainting || editor.marking || !!editor.styleSampleKey)
                             styleSampleKey: editor.styleSampleKey
                             paintLayer: studio.texturePainting ? editor.paintLayer : ""
@@ -1267,7 +1281,7 @@ ApplicationWindow {
                             filling: editor.fillActive
                             wrapFill: editor.wrapFill
                             matchingColor: !!editor.styleSampleKey || (editor.marking && editor.effectiveTool === "match") || editor.effectiveTool === "sample"
-                            previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
+                            previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : editor.originalOnly ? "Original" : "Styled")
                             comparePosition: editor.comparePosition
                             material: editor.material; layerMode: editor.layerMode; hiddenParts: editor.hiddenParts.join(",")
                         onColorMatched: function(count) {
@@ -1343,6 +1357,7 @@ ApplicationWindow {
                         visible: !studio.texturePainting && studio.hasSkins && studio.selectedStatus !== "remove"
                         onShowStyled: {
                             editor.compare = false
+                            editor.originalOnly = false
                             editor.showTexture = false
                             editor.markAreas = false
                             editor.styleSampleKey = ""
@@ -1355,6 +1370,29 @@ ApplicationWindow {
                         clip: true; contentWidth: availableWidth
                         ColumnLayout {
                             width: editorSideScroll.availableWidth; spacing: window.height < 760 ? 2 : 4
+                            Pill {
+                                objectName: "markShadingBase"
+                                visible: !studio.texturePainting
+                                text: active ? "✓ Shading base" : "Make shading base"
+                                active: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
+                                padding: 5; horizontalPadding: 7
+                                onClicked: studio.toggleShadingBase()
+                            }
+                            Pill {
+                                objectName: "saveStyledAsNewSkin"
+                                visible: !studio.texturePainting
+                                enabled: !studio.previewBusy && !studio.previewError
+                                text: "Save styled as new skin…"
+                                padding: 5; horizontalPadding: 7
+                                onClicked: skinNameDialog.start("styled")
+                            }
+                            Toggle {
+                                objectName: "idleAnimationsToggle"
+                                visible: editor.use3D && !studio.texturePainting
+                                text: "Idle animations"
+                                checked: studio.idleAnimations
+                                onToggled: studio.setIdleAnimations(checked)
+                            }
                             Caption { text: "LAYERS" }
                             Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
                             Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
@@ -1856,7 +1894,7 @@ ApplicationWindow {
         onActivated: {
             if (studio.editorMode === "pixels" && workspaceLoader.item.styleSampleKey)
                 workspaceLoader.item.styleSampleKey = ""
-            else studio.closeEditor()
+            else if (studio.editorMode === "eyes" || studio.samplingColor) studio.closeEditor()
         }
     }
     Connections {
@@ -1865,8 +1903,8 @@ ApplicationWindow {
             if (window.wardrobeAvailable && carousel.currentIndex !== studio.selectedIndex)
                 carousel.currentIndex = studio.selectedIndex
         }
-        function onSelectionChanged() { Qt.callLater(syncCarousel) }
-        function onEditorChanged() { Qt.callLater(syncCarousel) }
+        function onSelectionChanged() { Qt.callLater(syncCarousel); Qt.callLater(window.ensureStyleWorkspace) }
+        function onEditorChanged() { Qt.callLater(syncCarousel); Qt.callLater(window.ensureStyleWorkspace) }
         function onUndoBoundaryRequested(name, description) {
             if (undoBoundaryDialog.visible) return
             undoBoundaryDialog.targetSkin = name
@@ -1886,7 +1924,7 @@ ApplicationWindow {
                 LabelText { text: studio.wardrobeName; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
                 Caption { text: studio.wardrobeInfo }
             }
-            Pill { text: "Change wardrobe…"; visible: !window.activeWorkspace; onClicked: {
+            Pill { text: "Change wardrobe…"; visible: window.wardrobeAvailable; onClicked: {
                     const previousSource = studio.wardrobeLocation().source
                     studio.chooseSource()
                     if (studio.wardrobeLocation().source !== previousSource) {
@@ -1936,7 +1974,6 @@ ApplicationWindow {
                     }
                 }
             }
-            Pill { text: window.inspectorOpen ? "Hide inspector" : "Inspector"; visible: !window.activeWorkspace; onClicked: window.inspectorOpen = !window.inspectorOpen }
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: window.line }
     }
@@ -1964,213 +2001,10 @@ ApplicationWindow {
                         GradientStop { position: 1; color: "#faf6ff" }
                     }
                 }
-                Item {
-                anchors.fill: parent
-                visible: studio.editorMode === ""
-                enabled: visible
-                Column {
-                    id: stageIdentity
-                    z: 2
-                    x: 24; y: 21; spacing: 5
-                    width: openPixelsButton.visible ? Math.max(0, openPixelsButton.x - x - 12) : stage.width - 120
-                    Caption { text: window.viewMode === "Compare" ? "COMPARE · ORIGINAL LEFT / STYLED RIGHT" : window.viewMode.toUpperCase() + " PREVIEW"; color: window.accent; width: parent.width; elide: Text.ElideRight }
-                    Text {
-                        id: stageName
-                        text: studio.selectedName; color: window.ink; font.pixelSize: 20; font.weight: Font.DemiBold
-                        width: parent.width; elide: Text.ElideRight
-                        HoverHandler { id: stageNameHover }
-                        TapHandler { enabled: studio.hasSkins; onTapped: skinNameDialog.start("rename") }
-                        HoverHandler { enabled: studio.hasSkins; cursorShape: Qt.PointingHandCursor }
-                        SoftTip {
-                            text: stageName.truncated ? stageName.text + "\nClick to rename" : "Click to rename"
-                            visible: studio.hasSkins && stageNameHover.hovered
-                        }
-                    }
-                    Pill {
-                        objectName: "markShadingBase"
-                        visible: studio.hasSkins && !studio.reviewMode
-                        active: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
-                        text: active ? "✓ Available as a shading base" : "Make available as a shading base"
-                        padding: 5; horizontalPadding: 8
-                        background: Rectangle { radius: 15; color: parent.hovered ? "#f1eafa" : "#9affffff"; border.color: "#d9cce6" }
-                        onClicked: studio.toggleShadingBase()
-                        SoftTip {
-                            text: parent.active ? "Remove this skin from the Skin shading picker"
-                                                : "Offer this skin’s highlights and shadows in the Skin shading picker"
-                            visible: parent.hovered
-                        }
-                    }
-                    Pill {
-                        objectName: "saveStyledAsNewSkin"
-                        visible: studio.hasSkins && !studio.reviewMode
-                        enabled: !studio.previewBusy && !studio.previewError
-                        text: "Save styled as new skin…"
-                        padding: 5; horizontalPadding: 8
-                        background: Rectangle { radius: 15; color: parent.hovered ? "#f1eafa" : "#9affffff"; border.color: "#d9cce6" }
-                        onClicked: skinNameDialog.start("styled")
-                    }
-                }
-                Rectangle {
-                    visible: studio.hasSkins
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: stage.height - 77
-                    width: Math.min(230, stage.width * .35); height: 24
-                    radius: width / 2; color: "#dccfe9"; opacity: .55
-                }
-                Item {
-                    id: previewFrame
-                    readonly property real defaultZoom: 1.16
-                    property real zoom: defaultZoom
-                    property real panX: 0
-                    property real panY: 0
-                    z: 1
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.horizontalCenterOffset: panX
-                    y: 49 + panY
-                    width: parent.width - 64
-                    height: parent.height - y - 49
-                    clip: true
-                    onZoomChanged: if (gpuPreview.ready) gpuPreview.control("previewZoom", zoom)
-                    ViewportHost {
-                        id: gpuPreview
-                        objectName: "gpuPreview"
-                        anchors.fill: parent
-                        requested: studio.hasSkins
-                        idleAnimation: studio.idleAnimations && studio.editorMode === "" && window.visible
-                        previewMode: window.viewMode
-                        comparePosition: window.comparePosition
-                        onReadyChanged: {
-                            if (ready) control("previewZoom", previewFrame.zoom)
-                            studio.useViewportPreview(ready)
-                        }
-                    }
-                    Image {
-                        id: stageImage; objectName: "stageImage"
-                        anchors.fill: parent
-                        visible: !gpuPreview.ready
-                        scale: previewFrame.zoom
-                        source: studio.hasSkins ? (window.viewMode === "Original" ? studio.originalSource : studio.stageSource) : ""
-                        cache: false; smooth: false; mipmap: false; fillMode: Image.PreserveAspectFit
-                    }
-                    Item {
-                        visible: window.viewMode === "Compare" && !gpuPreview.ready
-                        width: parent.width * window.comparePosition; height: parent.height; clip: true
-                        Image {
-                            width: previewFrame.width; height: previewFrame.height
-                            scale: previewFrame.zoom
-                            source: studio.hasSkins ? studio.originalSource : ""
-                            cache: false; smooth: false; mipmap: false; fillMode: Image.PreserveAspectFit
-                        }
-                    }
-                    CompareDivider {
-                        objectName: "compareHandle"
-                        gripWidth: 28; gripHeight: 42
-                        visible: window.viewMode === "Compare"
-                        fraction: window.comparePosition
-                        onMoved: function(position) { window.comparePosition = position }
-                    }
-                }
-                Text {
-                    visible: !studio.hasSkins
+                LabelText {
                     anchors.centerIn: parent
-                    text: studio.selectedMeta
-                    color: window.muted; font.pixelSize: 18
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.RightButton
-                    property real lastX: 0
-                    property real lastY: 0
-                    property bool panGesture: false
-                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                    onPressed: function(mouse) {
-                        lastX = mouse.x
-                        lastY = mouse.y
-                        panGesture = (mouse.modifiers & Qt.ShiftModifier) !== 0
-                        hint.visible = false
-                        gpuPreview.orbit((mouse.modifiers & Qt.ShiftModifier) ? "panStart" : "orbitStart", mouse.x, mouse.y)
-                    }
-                    onPositionChanged: function(mouse) {
-                        if (!pressed) return
-                        if (gpuPreview.ready) gpuPreview.orbit("move", mouse.x, mouse.y, mouse.buttons)
-                        else if (panGesture) {
-                            previewFrame.panX += mouse.x - lastX
-                            previewFrame.panY += mouse.y - lastY
-                            lastX = mouse.x; lastY = mouse.y
-                        } else { studio.rotate((mouse.x - lastX) * .7); lastX = mouse.x }
-                    }
-                    onReleased: gpuPreview.orbit("finish", 0, 0)
-                    onCanceled: gpuPreview.orbit("finish", 0, 0)
-                    onDoubleClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = previewFrame.defaultZoom; previewFrame.panX = 0; previewFrame.panY = 0 }
-                    onWheel: function(wheel) {
-                        previewFrame.zoom = Math.max(.65, Math.min(1.9, previewFrame.zoom + wheel.angleDelta.y / 1200))
-                    }
-                }
-                Caption {
-                    id: hint; text: "Right-drag to turn · Shift + right-drag to pan · Scroll to zoom"
-                    anchors.left: stageIdentity.left; anchors.top: stageIdentity.bottom; anchors.topMargin: 6
-                    z: 2
-                    Timer { interval: 6500; running: true; onTriggered: hint.visible = false }
-                }
-                Pill {
-                    text: "Reset view"
-                    anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 16
-                    onClicked: { studio.resetView(); gpuPreview.control("resetView", 0); previewFrame.zoom = previewFrame.defaultZoom; previewFrame.panX = 0; previewFrame.panY = 0 }
-                }
-                Pill {
-                    id: openPixelsButton
-                    objectName: "fixPixels"
-                    text: "Edit Skin…"
-                    active: true
-                    visible: studio.hasSkins
-                    z: 2
-                    anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top
-                    anchors.topMargin: 12
-                    onClicked: studio.openPixels()
-                    SoftTip { text: "Edit skin colors or paint pixels"; visible: parent.hovered }
-                }
-                ArmModelPicker {
-                    id: stageArmPicker
-                    objectName: "stageArmModel"
-                    visible: studio.hasSkins
-                    width: 112
-                    anchors.right: parent.right; anchors.top: parent.top
-                    anchors.topMargin: 54; anchors.rightMargin: 16
-                }
-                Toggle {
-                    objectName: "idleAnimationsToggle"
-                    visible: gpuPreview.ready
-                    text: "Idle animations"
-                    checked: studio.idleAnimations
-                    anchors.right: stageArmPicker.right
-                    anchors.top: stageArmPicker.bottom
-                    anchors.topMargin: 4
-                    onToggled: studio.setIdleAnimations(checked)
-                }
-                Row {
-                    z: 2; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 9
-                    Repeater {
-                        model: ["Original", "Compare", "Styled"]
-                        delegate: Pill {
-                            required property string modelData
-                            text: modelData; active: window.viewMode === modelData
-                            onClicked: window.viewMode = modelData
-                        }
-                    }
-                }
-                GameApprovalControls {
-                    columns: 1
-                    anchors.right: parent.right; anchors.rightMargin: 18
-                    anchors.bottom: parent.bottom; anchors.bottomMargin: 9
-                    onShowStyled: window.viewMode = "Styled"
-                }
-                Caption {
-                    z: 2; anchors.right: parent.right; anchors.rightMargin: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 19
-                    text: studio.previewError || (studio.previewBusy ? "Updating preview…" : "")
-                    color: studio.previewError ? "#ad5275" : window.muted
-                    width: Math.min(240, parent.width / 3); elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignRight
-                }
+                    visible: !workspaceLoader.active
+                    text: studio.selectedName
                 }
                 Loader {
                     id: workspaceLoader
@@ -2180,59 +2014,14 @@ ApplicationWindow {
                     onLoaded: item.forceActiveFocus()
                 }
                 EditorClose {
-                    objectName: studio.editorMode === "eyes" ? "leaveEyes" : "leavePixels"
-                    visible: window.activeWorkspace
+                    objectName: "leaveEyes"
+                    visible: studio.editorMode === "eyes" || studio.samplingColor
                     z: 3
                     anchors.top: parent.top
                     anchors.right: parent.right
                 }
             }
-            Rectangle {
-                id: inspector
-                objectName: "inspector"
-                visible: window.inspectorOpen && !window.activeWorkspace
-                Layout.preferredWidth: window.width < 1150 ? 245 : 285
-                Layout.fillHeight: true
-                radius: 24; color: "#ffffff"; border.color: window.line
-                ColumnLayout {
-                    anchors.fill: parent; anchors.margins: 15
-                    spacing: 6
-                        GridLayout {
-                            objectName: "materialSelector"
-                            Layout.fillWidth: true
-                            columns: 3
-                            columnSpacing: 3; rowSpacing: 3
-                            Repeater {
-                                model: [{key:"hair", name:"Hair"}, {key:"eyes", name:"Eyes"}, {key:"skin", name:"Skin tone"},
-                                        {key:"outfit", name:"Outfit"}, {key:"accessory", name:"Accessories"}]
-                                Pill {
-                                    required property var modelData
-                                    objectName: modelData.key + "MaterialTab"
-                                    Layout.fillWidth: true
-                                    Layout.columnSpan: modelData.key === "accessory" ? 2 : 1
-                                    text: modelData.name
-                                    active: window.activeMaterial === modelData.key
-                                    padding: 5; horizontalPadding: 7
-                                    background: Rectangle { radius: 11; color: parent.active ? "#eee5f8" : "#fff"; border.color: "#ded4e7" }
-                                    onClicked: window.activeMaterial = modelData.key
-                                }
-                            }
-                        }
-                        Rectangle { Layout.fillWidth: true; height: 1; color: window.line }
-                        ScrollView {
-                            id: inspectorScroll
-                            objectName: "inspectorScroll"
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            contentWidth: availableWidth
-                            clip: true
-                            Loader {
-                                objectName: "materialEditor"
-                                width: inspectorScroll.availableWidth
-                                sourceComponent: window.activeMaterial === "eyes" ? eyesInspector : colorInspector
-                            }
-                        }
-                }
-            }
+
         }
 
         MouseArea {
@@ -2290,7 +2079,7 @@ ApplicationWindow {
                         objectName: "reviewUnsorted"
                         text: studio.reviewMode ? "‹ Back to wardrobe" : "Review Unsorted"
                         active: true; horizontalPadding: 12
-                        enabled: !window.activeWorkspace
+                        enabled: window.wardrobeAvailable
                         onClicked: {
                             carousel.cancelFlick()
                             studio.toggleReview()

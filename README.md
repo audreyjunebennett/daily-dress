@@ -45,7 +45,7 @@ preview, collapsible Inspector, full-width downward-U carousel with native
 drag/inertia/snap, a scrollbar and browsing history, filters, favorites,
 categories, and undo/redo. Metadata autosaves to `dev-workspace/styler`.
 
-In **Edit Skin…**, **Style** combines per-look colors, recolor areas, eye
+The Styler opens in **Style**, which combines per-look colors, recolor areas, eye
 designs, and skin shading. Saved Palettes and Favorite Eyes copy their settings
 into the current look. Existing shared references migrate to independent
 colors and eye designs. **Paint Skin** edits the texture and can save over

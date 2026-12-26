@@ -762,7 +762,7 @@ class StudioBridge(QObject):
                 self._matches_browsing(skin, details) or skin.relative == self._held_relative)
             if show:
                 self.visible_indexes.append(index)
-        if keep_pixels and selected and not self.visible_indexes:
+        if keep_pixels and selected and not self.visible_indexes and not self._review_mode:
             # Keep the open skin available while a search has no matches.
             self._held_relative = selected.relative
             self.visible_indexes.append(self.all_skins.index(selected))
@@ -786,7 +786,7 @@ class StudioBridge(QObject):
 
     @Slot()
     def toggleReview(self):
-        if self._editor_mode:
+        if self._editor_mode and not self._browsing_in_pixel_editor():
             return
         skin = self.current_skin()
         self._held_relative = None
@@ -1902,7 +1902,7 @@ class StudioBridge(QObject):
     @Slot(str, result=str)
     def saveStyledAs(self, name):
         skin = self.current_skin()
-        if not skin or self._editor_mode or self.previewBusy or self.previewError:
+        if not skin or not self._can_approve_in_current_view() or self.previewBusy or self.previewError:
             return "Wait for the Styled preview to finish."
         try:
             path = self._painted_path(skin.path, name)

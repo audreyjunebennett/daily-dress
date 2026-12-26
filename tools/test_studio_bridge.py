@@ -252,7 +252,7 @@ class StudioTests(unittest.TestCase):
         try:
             self.wait_preview()
             self.assertTrue(bridge.hasSkins)
-            self.assertEqual(bridge.editorMode, "")
+            self.assertEqual(bridge.editorMode, "pixels")
             self.assertTrue(window.property("visible"))
             QTest.qWait(300)
             button = window.findChild(QObject, "saveStyledAsNewSkin")
