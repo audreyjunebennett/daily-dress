@@ -96,6 +96,10 @@ ApplicationWindow {
         wardrobeBack = [...wardrobeBack.slice(-49), location]
         wardrobeForward = []
     }
+    function rememberSkinSelection(index) {
+        if (!studio.reviewMode && index !== studio.selectedIndex && index >= 0 && index < carousel.count)
+            rememberWardrobeLocation()
+    }
     function changeWardrobeFilter(filter) {
         searchingWardrobe = false
         rememberWardrobeLocation()
@@ -821,6 +825,7 @@ ApplicationWindow {
             onSkinKeyChanged: { if (pixels) pixels.clearSelection(); matchNotice = ""; styleSampleKey = ""; copyParts = []; selectingCopyParts = false; copyStatus = "" }
             function queueHistory(undo) { return use3D && fixViewport.queueAction(undo ? "undo" : "redo", 0) }
             function navigate(step) {
+                window.rememberSkinSelection(studio.selectedIndex + step)
                 if (!use3D || !fixViewport.queueAction("navigate", step)) studio.navigatePixels(step)
             }
             function setPaintMode(painting) {
@@ -2616,6 +2621,7 @@ ApplicationWindow {
                                 SoftTip { text: card.skinFilename; delay: 650; visible: hover.hovered && !carousel.moving }
                                 TapHandler {
                                     onTapped: {
+                                        window.rememberSkinSelection(card.index)
                                         carousel.forceActiveFocus()
                                         studio.selectVisible(card.index)
                                         if (window.assigningCategories && !studio.reviewMode && window.assignmentTag)
