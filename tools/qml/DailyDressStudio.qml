@@ -284,6 +284,24 @@ ApplicationWindow {
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
     }
+    component WardrobeHistoryButton: Pill {
+        id: historyButton
+        Layout.preferredWidth: 32
+        Layout.preferredHeight: 32
+        padding: 0
+        background: Rectangle {
+            radius: width / 2
+            color: historyButton.down ? "#dcd0ee" : historyButton.hovered ? "#eee5f8" : "#f7f2fa"
+            border.color: historyButton.visualFocus ? window.accent : "#dbcee7"
+        }
+        contentItem: Text {
+            text: historyButton.text
+            color: historyButton.enabled ? "#61428e" : "#867493"
+            font.pixelSize: 22
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
     component GameApprovalControls: GridLayout {
         id: approvalControls
         property string buttonName: "approveForGame"
@@ -2202,15 +2220,15 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.leftMargin: 18; Layout.rightMargin: 18
                     Layout.minimumHeight: 49; Layout.maximumHeight: 49
                     spacing: 8
-                    Pill {
-                        text: "‹"; horizontalPadding: 8
+                    WardrobeHistoryButton {
+                        text: "←"
                         enabled: !studio.reviewMode && window.wardrobeBack.length > 0
                         Accessible.name: "Back in wardrobe"
                         onClicked: window.navigateWardrobe(true)
                         SoftTip { text: "Back to previous wardrobe view"; visible: parent.hovered }
                     }
-                    Pill {
-                        text: "›"; horizontalPadding: 8
+                    WardrobeHistoryButton {
+                        text: "→"
                         enabled: !studio.reviewMode && window.wardrobeForward.length > 0
                         Accessible.name: "Forward in wardrobe"
                         onClicked: window.navigateWardrobe(false)
