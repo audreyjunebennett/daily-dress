@@ -141,15 +141,15 @@ def styled_texture(original, reference, options, details, corrections, eye_refer
     return styled
 
 
-def apply_body_shading(styled, base, skin_mask, slim, base_slim):
+def apply_body_shading(styled, base, skin_mask, slim, base_slim, *, face_tone=None):
     """Transfer head and body shading using the matching faces of a bare base."""
     parts = list(zip(player_uv_parts(slim), player_uv_parts(base_slim)))
     # Keep separate tone anchors so adding face shading does not shift the body palette.
-    for group in (parts[:1], parts[1:]):
-        _apply_shading_parts(styled, base, skin_mask, group)
+    _apply_shading_parts(styled, base, skin_mask, parts[:1], face_tone=face_tone)
+    _apply_shading_parts(styled, base, skin_mask, parts[1:])
 
 
-def _apply_shading_parts(styled, base, skin_mask, parts):
+def _apply_shading_parts(styled, base, skin_mask, parts, *, face_tone=None):
     target_pixels = styled.load()
     source_pixels = base.load()
     changes = []
@@ -172,6 +172,15 @@ def _apply_shading_parts(styled, base, skin_mask, parts):
                             changes.append((point, pixel[:3]))
     if not changes:
         return
+    if face_tone is not None:
+        # Use one brightness offset for all three channels to keep the chosen hue.
+        brightness = [0.2126 * r + 0.7152 * g + 0.0722 * b for _, (r, g, b) in changes]
+        center = median(brightness)
+        for (point, _), level in zip(changes, brightness):
+            offset = max(-min(face_tone), min(255 - max(face_tone), round(level - center)))
+            target_pixels[point] = tuple(channel + offset for channel in face_tone) + (target_pixels[point][3],)
+        return
+
     tone = tuple(median(target_pixels[point][channel] for point, _ in changes) for channel in range(3))
     # Center both palettes on the same UV locations. Donor pixels hidden by
     # the recipient’s hair or clothing should not shift its visible skin tone.
@@ -226,7 +235,10 @@ class PreviewRenderer:
                 mask = categories.skin - original_categories.eyes
                 if request.options["eyesEnabled"]:
                     mask -= classify_skin_categories(styled, recommended_hair_tolerance(styled)).eyes
-                apply_body_shading(styled, shading, mask, slim, base_slim)
+                face_tone = None
+                if request.options["skinEnabled"] and request.options["skinMode"] == "custom":
+                    face_tone = parse_hex_color(request.options["skinColor"])
+                apply_body_shading(styled, shading, mask, slim, base_slim, face_tone=face_tone)
             if len(self.cache) >= 12:
                 self.cache.pop(next(iter(self.cache)))
             self.cache[key] = original, styled, slim
