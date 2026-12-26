@@ -462,7 +462,6 @@ ApplicationWindow {
         readonly property string colorKey: material + "Color"
         readonly property string enabledKey: material + "Enabled"
         readonly property bool skinTone: material === "skin"
-        readonly property bool fromReference: skinTone && studio.styleOptions.skinMode === "reference"
         readonly property bool hasTarget: skinTone ? studio.styleOptions.skinTargetAvailable
                                                    : material !== "hair" || studio.styleOptions.hairTargetAvailable
         readonly property string target: ({"hair":"hair color", "skin":"skin tone", "outfit":"outfit color", "accessory":"accessory color"})[material] || ""
@@ -481,19 +480,6 @@ ApplicationWindow {
             enabled: studio.hasSkins && tint.hasTarget
             onToggled: studio.setStyleToggle(tint.enabledKey, checked)
         }
-        SoftCombo {
-            objectName: "skinMode"
-            visible: tint.skinTone
-            Layout.fillWidth: true
-            model: ["Use reference face tone", "Use custom skin tone"]
-            currentIndex: studio.styleOptions.skinMode === "reference" ? 0 : 1
-            onActivated: studio.setSkinMode(currentIndex === 0 ? "reference" : "custom")
-        }
-        Caption {
-            visible: tint.fromReference && !studio.hasReference
-            text: "Set a style reference to match its face tone."
-            Layout.fillWidth: true; wrapMode: Text.Wrap
-        }
         Caption {
             visible: studio.hasSkins && studio.materialCounts[tint.material] === 0
                      && (tint.material === "outfit" || tint.material === "accessory")
@@ -503,7 +489,6 @@ ApplicationWindow {
         SwatchField {
             Layout.fillWidth: true
             colorKey: tint.colorKey; hex: studio.styleOptions[colorKey] || ""
-            readOnlyHex: tint.fromReference
         }
         RowLayout {
             Layout.fillWidth: true
@@ -567,10 +552,10 @@ ApplicationWindow {
             Caption { text: "Eye source: " + studio.eyeReferenceName; Layout.fillWidth: true; elide: Text.ElideRight }
             SoftCombo {
                 Layout.fillWidth: true
-                model: ["Change eye source…", "Selected skin’s eyes", "Style reference’s eyes", "Soft lashes preset",
+                model: ["Change eye source…", "Selected skin’s eyes", "Soft lashes preset",
                         ...(studio.hasLegacyEyes ? ["Legacy saved eyes"] : [])]
                 onActivated: {
-                    if (currentIndex > 0) studio.setEyeSource(["selected", "reference", "preset", "legacy"][currentIndex - 1])
+                    if (currentIndex > 0) studio.setEyeSource(["selected", "preset", "legacy"][currentIndex - 1])
                     currentIndex = 0
                 }
                 SoftTip { text: "Choosing eyes does not change hair or skin tone"; visible: parent.hovered }
@@ -2100,15 +2085,35 @@ ApplicationWindow {
                         }
                     }
                 }
-                Pill {
-                    objectName: "approveForGame"
+                Column {
                     visible: studio.hasSkins && studio.selectedStatus !== "remove"
-                    enabled: !studio.previewBusy && !studio.previewError
-                    active: studio.gameApproval === "approved"
-                    text: active ? "Approved for game" : studio.gameApproval === "review" ? "Needs review" : "Approve for game"
-                    anchors.right: parent.right; anchors.rightMargin: 18; anchors.bottom: parent.bottom; anchors.bottomMargin: 9
-                    onClicked: { window.viewMode = "Styled"; studio.approveForGame() }
-                    SoftTip { text: parent.active ? "Remove this look from game approval" : "Approve the finished Styled look for game rotation"; visible: parent.hovered }
+                    anchors.right: parent.right; anchors.rightMargin: 18
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 9
+                    spacing: 2
+                    Pill {
+                        text: "Remove approval"
+                        visible: studio.gameApproval !== ""
+                        anchors.right: parent.right
+                        padding: 4; horizontalPadding: 8
+                        onClicked: studio.removeGameApproval()
+                        SoftTip { text: "Take this look out of game rotation"; visible: parent.hovered }
+                    }
+                    Pill {
+                        objectName: "approveForGame"
+                        anchors.right: parent.right
+                        enabled: !studio.previewBusy && !studio.previewError && studio.gameApproval !== "approved"
+                        active: studio.gameApproval === "approved"
+                        text: active ? "Approved for game"
+                              : studio.gameApproval === "changes" ? "Update game look"
+                              : studio.gameApproval === "review" ? "Review and approve" : "Approve for game"
+                        onClicked: { window.viewMode = "Styled"; studio.approveForGame() }
+                        SoftTip {
+                            text: studio.gameApproval === "changes"
+                                  ? "Unapproved changes · the last approved look stays in rotation"
+                                  : "Save the finished Styled look for game rotation"
+                            visible: parent.hovered
+                        }
+                    }
                 }
                 Caption {
                     z: 2; anchors.right: parent.right; anchors.rightMargin: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 19
@@ -2143,67 +2148,6 @@ ApplicationWindow {
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: 15
                     spacing: 6
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: referenceCard.implicitHeight + 14
-                            radius: 14; color: "#f7f1fc"; border.color: "#ede3f6"
-                            ColumnLayout {
-                                id: referenceCard
-                                width: parent.width - 16; x: 8; y: 7; spacing: 3
-                                RowLayout {
-                                    Layout.fillWidth: true; spacing: 4
-                                    Caption { text: "STYLE REFERENCE"; color: window.accent }
-                                    Item { Layout.fillWidth: true }
-                                    Caption {
-                                        visible: studio.hasSkins && !studio.hasReference
-                                        text: studio.selectedMeta
-                                        font.pixelSize: 10
-                                    }
-                                    Image {
-                                        id: referencePortrait
-                                        objectName: "referencePortrait"
-                                        visible: studio.hasReference
-                                        source: studio.referenceSource
-                                        Layout.preferredWidth: 29; Layout.preferredHeight: 36
-                                        fillMode: Image.PreserveAspectFit; smooth: false
-                                        Accessible.name: studio.referenceFilename
-                                        HoverHandler { id: referencePortraitHover }
-                                        SoftTip { text: studio.referenceFilename; visible: referencePortraitHover.hovered }
-                                    }
-                                    ToolButton {
-                                        objectName: "applyReferenceHair"
-                                        visible: studio.referenceHairColor !== ""
-                                        Layout.preferredWidth: 15; Layout.preferredHeight: 15
-                                        Accessible.name: "Use reference hair color on this skin"
-                                        onClicked: studio.useReferenceHair()
-                                        background: Rectangle { radius: 5; color: studio.referenceHairColor || "transparent" }
-                                        SoftTip { text: "Use reference hair color on this skin"; visible: parent.hovered }
-                                    }
-                                    Rectangle {
-                                        visible: studio.referenceSkinColor !== ""
-                                        width: 15; height: 15; radius: 5
-                                        color: studio.referenceSkinColor || "transparent"
-                                        SoftTip { text: "Reference skin tone " + studio.referenceSkinColor; visible: refSkinHover.hovered }
-                                        HoverHandler { id: refSkinHover }
-                                    }
-                                }
-                                Caption {
-                                    Layout.fillWidth: true; wrapMode: Text.Wrap; font.weight: Font.Normal
-                                    visible: !studio.hasReference || !studio.referenceHairColor
-                                    text: !studio.hasReference ? "Choose a shared reference for hair and skin tone."
-                                          : "No hair color detected on this reference."
-                                }
-                                Pill {
-                                    objectName: "useStyleReference"
-                                    text: "Use selected skin as reference"
-                                    Layout.fillWidth: true
-                                    active: true; padding: 6; horizontalPadding: 5
-                                    enabled: studio.hasSkins
-                                    SoftTip { text: "Use this palette when a skin is set to match the reference"; delay: 650; visible: parent.hovered }
-                                    onClicked: studio.setReference()
-                                }
-                            }
-                        }
                         GridLayout {
                             objectName: "materialSelector"
                             Layout.fillWidth: true

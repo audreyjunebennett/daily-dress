@@ -42,25 +42,24 @@ Each approved look carries the arm model reviewed in the Styler.
 Run `tools/Open Daily Dress Skin Styler.bat` for the new PySide6/QML shell.
 It uses real skins and the existing Python renderer: large rotatable/zoomable
 preview, collapsible Inspector, full-width downward-U carousel with native
-drag/inertia/snap, one composable filter system, sorting/categories, reference
-selection, and undo/redo. Metadata autosaves only to `dev-workspace/styler`.
-It never edits original PNGs or writes a Minecraft sync outbox.
+drag/inertia/snap, a scrollbar and browsing history, filters, favorites,
+categories, and undo/redo. Metadata autosaves to `dev-workspace/styler`.
 
-The first styling pass is available: reference face/hair details, hair color and
-hue/saturation/lightness sliders, reference eyes with bang/lash options, skin-tone
-sampling/color, and a Styled/Original/Compare wipe. Preview work runs in a
-background worker and reuses styled textures during rotation; edits are undoable
-and settings autosave separately for each source wardrobe. Set as Reference
-initializes hair and eyes; subsequent hair changes do not replace eye settings.
+In **Edit Skin…**, **Style** combines per-look colors, recolor areas, eye
+designs, and skin shading. Saved Palettes and Favorite Eyes copy their settings
+into the current look. Existing shared references migrate to independent
+colors and eye designs. **Paint Skin** edits the texture and can save over
+a skin or create a separate PNG.
 
-Use **Approve for game** beside the Styled preview to approve its finished pixels
-and arm model. Use **Game approved** in Filter to browse current approvals. Edits
-that change the finished look require a fresh approval. Favorites and categories
-still determine how approved outfits can be batched.
+Use **Approve for game** beside the Styled preview to save its finished pixels
+and arm model. The last approved version remains in rotation while you edit.
+Choose **Update game look** to replace it or **Remove approval** to take it
+out of the rotation. **Game approved** shows looks with a saved game version.
+Favorites and categories still determine how approved outfits can be batched.
 
-Use **Connect game sync** once to link this source wardrobe to a Minecraft
-client profile. The Styler keeps that profile’s outbox current as you approve,
-edit or revoke looks. A connected client sends the latest roster automatically.
+Use **Minecraft profile…** once to link this wardrobe to a client profile.
+The Styler keeps the profile’s outbox current as you approve, update, categorize,
+or revoke looks. A connected client sends the latest roster automatically.
 When the approved roster becomes empty, rotation pauses and the worn outfit
 stays in place.
 

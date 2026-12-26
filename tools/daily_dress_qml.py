@@ -643,6 +643,8 @@ class StudioBridge(QObject):
         self.options = clean_style({})
         self._read_reference()
         self._migrate_wardrobe_styles()
+        self._recover_legacy_game_snapshots()
+        self._freeze_shared_reference()
         self._undo.clear()
         self._redo.clear()
         self.current_visible_index = -1
@@ -674,10 +676,59 @@ class StudioBridge(QObject):
         if self.settings["styles"]:
             self._schedule_save()
 
+    def _freeze_shared_reference(self):
+        reference = self.reference_skin()
+        if reference is None:
+            return
+        try:
+            with Image.open(reference.path) as source:
+                reference_texture, _ = normalize_skin(source)
+        except (OSError, ValueError):
+            return
+        reference_template = eye_template(reference_texture, {})
+        reference_tone = reference_skin_tone(reference_texture, reference_template)
+        old_entries = self.picker.source_data.copy()
+        for skin in self.all_skins:
+            options = clean_style({
+                "hairEnabled": True, "skinEnabled": True, **(self.picker.style(skin.relative) or {})
+            })
+            if options["hairMode"] == "reference":
+                options["hairMode"] = "custom"
+                if self._reference_hair:
+                    options["hairColor"] = self._reference_hair
+                else:
+                    options["hairEnabled"] = False
+            eye_source = options["eyeReference"]
+            uses_shared_eyes = options["eyesEnabled"] and eye_source in ("", reference.relative)
+            shared_template = None
+            if uses_shared_eyes:
+                shared_template = eye_template(reference_texture, options) if options["eyeBase"] else reference_template
+            if options["skinMode"] == "reference":
+                options["skinMode"] = "custom"
+                tone = shared_template.skin_color if reference_tone and shared_template and not eye_source else reference_tone
+                if tone:
+                    options["skinColor"] = "#%02X%02X%02X" % tone
+                else:
+                    options["skinEnabled"] = False
+            if shared_template is not None:
+                options["eyeBase"] = freeze_eye_template(shared_template)
+                options["eyeReference"] = "@saved:" + reference.name + " eyes"
+            self.picker.stage_style(skin.relative, options)
+        try:
+            self.picker.save()
+        except OSError:
+            self.picker.source_data.clear()
+            self.picker.source_data.update(old_entries)
+            self._status = "Couldn’t migrate shared styles — check folder access"
+            return
+        self.reference_relative = ""
+        self._read_reference()
+        self._schedule_save()
+
     def _matches_browsing(self, skin, details):
         status = details["status"]
         if self._status_filter == "gameApproved":
-            if status == "remove" or self._game_approval(skin) != "approved":
+            if status == "remove" or not self._has_game_snapshot(skin):
                 return False
         elif self._status_filter == "kept":
             if status not in ("keep", "favorite"):
@@ -798,14 +849,74 @@ class StudioBridge(QObject):
         digest = game_look_digest(texture, slim)
         return texture, model, digest
 
+    def _snapshot_path(self, digest):
+        if isinstance(digest, str) and len(digest) == 64 and all(char in "0123456789abcdef" for char in digest):
+            return self.state_directory / "approved-skins" / (digest + ".png")
+        return None
+
+    def _has_game_snapshot(self, skin):
+        path = self._snapshot_path(self._game_approvals().get(skin.relative))
+        return bool(path and path.is_file())
+
+    @staticmethod
+    def _game_export_path(relative):
+        if relative.startswith("@look:"):
+            return "looks/" + hashlib.sha256(relative.encode("utf-8")).hexdigest() + ".png"
+        return relative
+
+    def _write_game_snapshot(self, texture, digest):
+        path = self._snapshot_path(digest)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f"{path.stem}.{uuid4().hex}.tmp")
+        try:
+            texture.save(temporary, format="PNG")
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def _read_game_snapshot(self, path, digest):
+        with Image.open(path) as image:
+            texture, _ = normalize_skin(image)
+        for model, slim in (("classic", False), ("slim", True)):
+            if game_look_digest(texture, slim) == digest:
+                return texture, model
+        raise ValueError("Stored pixels do not match the approved look.")
+
+    def _recover_legacy_game_snapshots(self):
+        approvals = self._game_approvals()
+        if not approvals:
+            return
+        profile = self.gameSyncProfile
+        outbox = Path(profile) / "config" / "daily-dress" / "sync-outbox" if profile else None
+        for skin in self.all_skins:
+            digest = approvals.get(skin.relative)
+            path = self._snapshot_path(digest)
+            if path is None or path.is_file():
+                continue
+            if outbox:
+                try:
+                    texture, _ = self._read_game_snapshot(outbox / self._game_export_path(skin.relative), digest)
+                    self._write_game_snapshot(texture, digest)
+                    continue
+                except (OSError, ValueError):
+                    pass
+            try:
+                texture, _, current = self._game_look(skin)
+                if current == digest:
+                    self._write_game_snapshot(texture, digest)
+            except (OSError, ValueError):
+                pass
+
     def _game_approval(self, skin):
         saved = self._game_approvals().get(skin.relative)
         if not saved:
             return ""
-        try:
-            return "approved" if self._game_look(skin)[2] == saved else "review"
-        except (OSError, ValueError):
+        if not self._has_game_snapshot(skin):
             return "review"
+        try:
+            return "approved" if self._game_look(skin)[2] == saved else "changes"
+        except (OSError, ValueError):
+            return "changes"
 
     @Property(str, notify=gameApprovalChanged)
     def gameApproval(self):
@@ -815,32 +926,45 @@ class StudioBridge(QObject):
     @Slot()
     def approveForGame(self):
         skin = self.current_skin()
-        if not skin or self._editor_mode or self.previewBusy or self._render_error:
+        if (not skin or self._editor_mode or self.previewBusy or self._render_error
+                or self.picker.get(skin.relative)["status"] == "remove"):
             return
         try:
-            approvals = self._game_approvals()
-            previous = dict(approvals)
-            digest = self._game_look(skin)[2]
+            texture, _, digest = self._game_look(skin)
             if digest != self._game_preview_digest:
                 self._refresh_preview()
                 return
-            if approvals.get(skin.relative) == digest:
-                approvals.pop(skin.relative)
-            else:
-                approvals[skin.relative] = digest
-            if not self._save_settings():
-                approvals.clear()
-                approvals.update(previous)
-            if self._review_mode or self._status_filter == "gameApproved":
-                self.apply_filters()
-            self.gameApprovalChanged.emit()
+            self._write_game_snapshot(texture, digest)
+            self._set_game_approval(skin.relative, digest)
         except (OSError, ValueError):
-            self._status = "Couldn’t approve this look"
+            self._status = "Couldn’t save this game look"
             self.statusChanged.emit()
+
+    @Slot()
+    def removeGameApproval(self):
+        skin = self.current_skin()
+        if skin and not self._editor_mode:
+            self._set_game_approval(skin.relative, None)
+
+    def _set_game_approval(self, relative, digest):
+        approvals = self._game_approvals()
+        previous = approvals.get(relative)
+        if digest:
+            approvals[relative] = digest
+        else:
+            approvals.pop(relative, None)
+        if not self._save_settings():
+            if previous:
+                approvals[relative] = previous
+            else:
+                approvals.pop(relative, None)
+        if self._review_mode or self._status_filter == "gameApproved":
+            self.apply_filters()
+        self.gameApprovalChanged.emit()
 
     def _approved_game_skins(self):
         return [skin for skin in self.all_skins if self.picker.get(skin.relative)["status"] != "remove"
-                and self._game_approval(skin) == "approved"]
+                and self._has_game_snapshot(skin)]
 
     def prepare_game_sync(self, outbox, skins):
         outbox = outbox.resolve()
@@ -850,12 +974,12 @@ class StudioBridge(QObject):
             folder = Path(temporary)
             metadata = {}
             for skin in skins:
-                texture, model, digest = self._game_look(skin)
-                if self._game_approvals().get(skin.relative) != digest:
-                    raise ValueError("A look changed while preparing sync. Review it again first.")
-                relative = skin.relative
-                if relative.startswith("@look:"):
-                    relative = "looks/" + hashlib.sha256(relative.encode("utf-8")).hexdigest() + ".png"
+                digest = self._game_approvals().get(skin.relative)
+                path = self._snapshot_path(digest)
+                if path is None:
+                    raise ValueError("Couldn’t find an approved snapshot.")
+                texture, model = self._read_game_snapshot(path, digest)
+                relative = self._game_export_path(skin.relative)
                 destination = folder / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 texture.save(destination, format="PNG")
@@ -1024,6 +1148,7 @@ class StudioBridge(QObject):
         previous = self.settings.get("gameSync")
         self.settings["gameSync"] = {"source": str(self.source), "profile": str(Path(profile).resolve())}
         if self._save_settings():
+            self._recover_legacy_game_snapshots()
             self.gameApprovalChanged.emit()
         elif previous is None:
             self.settings.pop("gameSync", None)
@@ -1060,7 +1185,7 @@ class StudioBridge(QObject):
                 self.previewChanged.emit()
             self.gameApprovalChanged.emit()
             if (not self._editor_mode and self._status_filter == "gameApproved"
-                    and self.current_skin() and self.gameApproval != "approved"):
+                    and self.current_skin() and not self._has_game_snapshot(self.current_skin())):
                 self.apply_filters(changed_relative=self.current_skin().relative)
         if self._pending_preview:
             self._start_preview()
