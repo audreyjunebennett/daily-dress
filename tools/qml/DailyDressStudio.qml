@@ -281,14 +281,14 @@ ApplicationWindow {
                   : studio.gameApproval === "review" ? "Review and approve" : "Approve for game"
             background: Rectangle {
                 radius: 12
-                color: gameApprovalButton.active ? "#7957ad"
+                color: gameApprovalButton.active ? "#dceedd"
                        : gameApprovalButton.down ? "#dfd0f2"
                        : gameApprovalButton.hovered ? "#ece1f8" : "#f4ebfb"
-                border.color: gameApprovalButton.visualFocus ? window.ink : "#a285c3"
+                border.color: gameApprovalButton.visualFocus ? window.ink : gameApprovalButton.active ? "#8fb89b" : "#a285c3"
             }
             contentItem: Text {
                 text: gameApprovalButton.text
-                color: gameApprovalButton.active ? "#fff" : "#543482"
+                color: gameApprovalButton.active ? "#315e46" : "#543482"
                 opacity: gameApprovalButton.active || gameApprovalButton.enabled ? 1 : .5
                 font.pixelSize: 14; font.weight: Font.DemiBold
                 horizontalAlignment: Text.AlignHCenter
@@ -672,25 +672,28 @@ ApplicationWindow {
             text: side.label
             verticalPadding: 6; horizontalPadding: 4
             onClicked: side.navigate()
-            contentItem: Row {
-                spacing: 0
-                layoutDirection: side.direction < 0 ? Qt.LeftToRight : Qt.RightToLeft
+            contentItem: Item {
                 opacity: parent.hovered || parent.visualFocus ? 1 : .52
                 Behavior on opacity { NumberAnimation { duration: 110 } }
-                Text {
-                    width: 24
-                    text: side.direction < 0 ? "‹" : "›"
-                    color: window.accent; font.pixelSize: 38
-                    horizontalAlignment: Text.AlignHCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Image {
-                    width: Math.min(72, Math.max(25, parent.width - 24))
-                    height: Math.min(114, side.height - 12)
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: side.neighbor ? side.neighbor.thumbnail : ""
-                    fillMode: Image.PreserveAspectFit
-                    smooth: false
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 3
+                    layoutDirection: side.direction < 0 ? Qt.LeftToRight : Qt.RightToLeft
+                    Text {
+                        width: 18
+                        text: side.direction < 0 ? "‹" : "›"
+                        color: window.accent; font.pixelSize: 38
+                        horizontalAlignment: Text.AlignHCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Image {
+                        width: 28
+                        height: Math.min(114, side.height - 12)
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: side.neighbor ? side.neighbor.thumbnail : ""
+                        fillMode: Image.PreserveAspectFit
+                        smooth: false
+                    }
                 }
             }
             SoftTip { text: side.neighbor ? side.label + " · " + side.neighbor.name : ""; visible: parent.hovered }
@@ -1333,7 +1336,7 @@ ApplicationWindow {
                         }
                         PixelNeighbor {
                             visible: !studio.samplingColor
-                            Layout.preferredWidth: 48; Layout.fillHeight: true
+                            Layout.preferredWidth: 60; Layout.fillHeight: true
                             direction: -1; neighbor: studio.pixelNeighbors.previous
                             onNavigate: editor.navigate(-1)
                         }
@@ -1376,7 +1379,7 @@ ApplicationWindow {
                         }
                         PixelNeighbor {
                             visible: !studio.samplingColor
-                            Layout.preferredWidth: 48; Layout.fillHeight: true
+                            Layout.preferredWidth: 60; Layout.fillHeight: true
                             direction: 1; neighbor: studio.pixelNeighbors.next
                             onNavigate: editor.navigate(1)
                         }
@@ -1419,18 +1422,6 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     visible: !studio.samplingColor
                     spacing: 4
-                    GameApprovalControls {
-                        buttonName: "approveForGameInStyle"
-                        columns: 1
-                        visible: !studio.texturePainting && studio.hasSkins && studio.selectedStatus !== "remove"
-                        onShowStyled: {
-                            editor.compare = false
-                            editor.originalOnly = false
-                            editor.showTexture = false
-                            editor.markAreas = false
-                            editor.styleSampleKey = ""
-                        }
-                    }
                     ScrollView {
                         id: editorSideScroll
                         objectName: "editorBodyParts"
@@ -1611,6 +1602,19 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
                             }
+                        }
+                    }
+                    GameApprovalControls {
+                        buttonName: "approveForGameInStyle"
+                        columns: 1
+                        Layout.alignment: Qt.AlignRight
+                        visible: !studio.texturePainting && studio.hasSkins && studio.selectedStatus !== "remove"
+                        onShowStyled: {
+                            editor.compare = false
+                            editor.originalOnly = false
+                            editor.showTexture = false
+                            editor.markAreas = false
+                            editor.styleSampleKey = ""
                         }
                     }
                 }
