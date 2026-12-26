@@ -1024,8 +1024,24 @@ ApplicationWindow {
                     objectName: "skinActionsButton"
                     visible: studio.hasSkins && !studio.samplingColor
                     text: "⋯"
-                    padding: 5; horizontalPadding: 10
+                    Layout.preferredWidth: 30; Layout.preferredHeight: 30
+                    padding: 0
                     Accessible.name: "Skin actions"
+                    background: Rectangle {
+                        radius: width / 2
+                        color: skinActionsButton.down ? "#c8d9f4" : skinActionsButton.hovered ? "#d6e4fa" : "#e5eefc"
+                        border.color: skinActionsButton.visualFocus ? window.accent : "#c5d6f0"
+                    }
+                    contentItem: Item {
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Repeater {
+                                model: 3
+                                Rectangle { width: 3; height: 3; radius: 1.5; color: "#49648d" }
+                            }
+                        }
+                    }
                     onClicked: skinActions.open()
                     Menu {
                         id: skinActions
