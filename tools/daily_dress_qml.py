@@ -2562,6 +2562,15 @@ class StudioBridge(QObject):
         return [{"name": name, "colors": colors} for name, colors in sorted(self._saved_palettes().items())
                 if isinstance(colors, dict)]
 
+    @Property("QVariantMap", notify=styleChanged)
+    def palettePreview(self):
+        options = self.styleOptions
+        return {
+            material + "Color": options[material + "Color"]
+            for material in ("hair", "skin", "outfit", "accessory")
+            if options[material + "Enabled"] and options.get(material + "TargetAvailable", True)
+        }
+
     @Slot(str, result=str)
     def savePalette(self, name):
         name = name.strip()
@@ -2570,12 +2579,7 @@ class StudioBridge(QObject):
         palettes = self._saved_palettes()
         if name in palettes:
             return "That palette name is already used."
-        options = self.styleOptions
-        colors = {
-            material + "Color": options[material + "Color"]
-            for material in ("hair", "skin", "outfit", "accessory")
-            if options[material + "Enabled"] and options.get(material + "TargetAvailable", True)
-        }
+        colors = self.palettePreview
         if not colors:
             return "Choose at least one style color first."
         palettes[name] = colors

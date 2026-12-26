@@ -1710,24 +1710,48 @@ ApplicationWindow {
         title: "Save palette"
         modal: true
         anchors.centerIn: Overlay.overlay
+        readonly property var swatches: [
+            {label: "Hair", hex: studio.palettePreview.hairColor},
+            {label: "Skin tone", hex: studio.palettePreview.skinColor},
+            {label: "Outfit", hex: studio.palettePreview.outfitColor},
+            {label: "Accessories", hex: studio.palettePreview.accessoryColor}
+        ].filter(item => !!item.hex)
         function submit() {
             paletteError.text = studio.savePalette(paletteName.text)
             if (!paletteError.text) close()
         }
         onOpened: { paletteName.clear(); paletteError.text = ""; paletteName.forceActiveFocus() }
         ColumnLayout {
+            LabelText {
+                Layout.preferredWidth: 320
+                wrapMode: Text.Wrap
+                text: paletteNameDialog.swatches.length
+                      ? "Save the colors applied in Style to “" + studio.selectedName + "”."
+                      : "No style colors are applied to “" + studio.selectedName + "” yet. Choose a color in Style first."
+            }
+            Repeater {
+                model: paletteNameDialog.swatches
+                RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Rectangle { width: 19; height: 19; radius: 5; color: modelData.hex; border.color: "#d9cce6" }
+                    LabelText { text: modelData.label; Layout.fillWidth: true }
+                    Caption { text: modelData.hex }
+                }
+            }
             TextField {
                 id: paletteName
-                Layout.preferredWidth: 270
+                Layout.fillWidth: true
                 maximumLength: 60
                 placeholderText: "Palette name"
+                enabled: paletteNameDialog.swatches.length > 0
                 onAccepted: paletteNameDialog.submit()
             }
             LabelText { id: paletteError; visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Row {
                 Layout.alignment: Qt.AlignRight
                 Pill { text: "Cancel"; onClicked: paletteNameDialog.close() }
-                Pill { text: "Save"; active: true; onClicked: paletteNameDialog.submit() }
+                Pill { text: "Save"; active: true; enabled: paletteName.enabled && !!paletteName.text.trim(); onClicked: paletteNameDialog.submit() }
             }
         }
     }
