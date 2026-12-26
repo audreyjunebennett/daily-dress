@@ -9,7 +9,7 @@ ApplicationWindow {
     visible: true
     title: "Daily Dress · Local Styling Studio"
     readonly property bool integratedTitleBar: Qt.platform.os === "windows"
-    flags: integratedTitleBar ? Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint : Qt.Window
+    flags: integratedTitleBar ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
     color: "#fffaf7"
     font.family: "Segoe UI"
     font.pixelSize: 14
@@ -2146,7 +2146,68 @@ ApplicationWindow {
                 }
             }
         }
+        Row {
+            visible: window.integratedTitleBar
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            Repeater {
+                model: [
+                    { name: "Minimize", glyph: "−", action: function() { window.showMinimized() } },
+                    { name: window.visibility === Window.Maximized ? "Restore" : "Maximize",
+                      glyph: window.visibility === Window.Maximized ? "❐" : "□",
+                      action: function() {
+                          if (window.visibility === Window.Maximized) window.showNormal()
+                          else window.showMaximized()
+                      } },
+                    { name: "Close", glyph: "×", action: function() { window.close() } }
+                ]
+                Button {
+                    id: windowControl
+                    required property var modelData
+                    objectName: "window" + modelData.name
+                    text: modelData.name
+                    width: 46; height: 36
+                    onClicked: modelData.action()
+                    contentItem: Text {
+                        text: windowControl.modelData.glyph
+                        color: windowControl.hovered && windowControl.text === "Close" ? "#ffffff" : window.ink
+                        font.pixelSize: 20
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 7
+                        color: windowControl.hovered ? (windowControl.text === "Close" ? "#ac4261" : "#eee6f5")
+                               : windowControl.visualFocus ? "#eee6f5" : "transparent"
+                    }
+                }
+            }
+        }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: window.line }
+    }
+
+    Repeater {
+        model: window.integratedTitleBar && window.visibility === Window.Windowed
+            ? [Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge] : []
+        MouseArea {
+            required property int modelData
+            readonly property bool vertical: modelData === Qt.LeftEdge || modelData === Qt.RightEdge
+            readonly property real grip: 5
+            parent: Overlay.overlay
+            width: vertical ? grip : parent.width
+            height: vertical ? Math.max(0, parent.height - 2 * grip) : grip
+            x: modelData === Qt.RightEdge ? parent.width - width : 0
+            y: vertical ? grip : modelData === Qt.BottomEdge ? parent.height - height : 0
+            hoverEnabled: true
+            readonly property int cornerEdge: mouseX < grip ? Qt.LeftEdge
+                : mouseX >= width - grip ? Qt.RightEdge : 0
+            cursorShape: vertical ? Qt.SizeHorCursor : !cornerEdge ? Qt.SizeVerCursor
+                : (modelData === Qt.TopEdge) === (cornerEdge === Qt.LeftEdge) ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+            onPressed: function(mouse) {
+                window.startSystemResize(vertical ? modelData : modelData | cornerEdge)
+            }
+        }
     }
 
     ColumnLayout {
