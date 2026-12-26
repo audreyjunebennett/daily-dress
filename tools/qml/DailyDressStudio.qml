@@ -507,8 +507,6 @@ ApplicationWindow {
         readonly property string colorKey: material + "Color"
         readonly property string enabledKey: material + "Enabled"
         readonly property bool skinTone: material === "skin"
-        readonly property bool hasTarget: skinTone ? studio.styleOptions.skinTargetAvailable
-                                                   : material !== "hair" || studio.styleOptions.hairTargetAvailable
         readonly property string target: ({"hair":"hair color", "skin":"skin tone", "outfit":"outfit color", "accessory":"accessory color"})[material] || ""
         readonly property string applyLabel: ({"hair":"Recolor hair", "skin":"Apply skin tone", "outfit":"Recolor outfit", "accessory":"Recolor accessories"})[material] || ""
         spacing: 5
@@ -520,8 +518,9 @@ ApplicationWindow {
             Layout.fillWidth: true
         }
         Toggle {
+            objectName: tint.material + "RecolorToggle"
             text: tint.applyLabel
-            checked: tint.hasTarget && (studio.styleOptions[tint.enabledKey] || false)
+            checked: studio.styleOptions[tint.enabledKey] === true
             enabled: studio.hasSkins
             onToggled: studio.setStyleToggle(tint.enabledKey, checked)
         }
@@ -1139,10 +1138,12 @@ ApplicationWindow {
                         SoftCombo {
                             visible: studio.savedPalettes.length > 0
                             Layout.fillWidth: true
+                            objectName: "wholePalettePicker"
                             model: ["Apply whole palette…", ...studio.savedPalettes.map(item => item.name)]
-                            onActivated: {
-                                if (currentIndex > 0) studio.applyPalette(currentText, "")
+                            onActivated: function(index) {
+                                const name = index > 0 ? textAt(index) : ""
                                 currentIndex = 0
+                                if (name) studio.applyPalette(name, "")
                             }
                         }
                         Pill {
