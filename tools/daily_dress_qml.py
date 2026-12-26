@@ -2845,6 +2845,7 @@ class StudioBridge(QObject):
                 self._change_style(hairEnabled=True, hairMode="custom")
                 return
             if name == "skinEnabled" and enabled and not self.styleOptions["skinTargetAvailable"]:
+                self._change_style(skinEnabled=True, skinMode="custom")
                 return
             self._change_style(**{name: enabled})
 
