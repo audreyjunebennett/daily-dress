@@ -1045,7 +1045,8 @@ ApplicationWindow {
                 }
             }
             RowLayout {
-                visible: true
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 spacing: 8
                 ScrollView {
                     id: stylePanel
@@ -1395,7 +1396,10 @@ ApplicationWindow {
                     Caption { text: studio.texturePainting ? (editor.fillActive ? "Click to fill" : "Left-drag to paint") + " · Middle-click restores original · " + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans") + " · Scroll to zoom" : editor.styleSampleKey ? "Click a pixel to pick its color" : editor.marking ? "Left-drag marks · Middle-click restores automatic · Right-drag rotates" : "Choose colors and shading, or turn on Mark areas to refine the selection."; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 }
                 ColumnLayout {
+                    Layout.fillWidth: false
+                    Layout.minimumWidth: 176
                     Layout.preferredWidth: 176
+                    Layout.maximumWidth: 176
                     Layout.fillHeight: true
                     visible: !studio.samplingColor
                     spacing: 4
