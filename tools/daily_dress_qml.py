@@ -20,7 +20,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from PIL import Image, ImageDraw
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Property, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Property, QRect, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QIcon, QImage
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickImageProvider, QQuickWindow
@@ -3023,6 +3023,47 @@ def initialize_viewport():
     return directory / "index.html"
 
 
+def keep_window_on_screen(window):
+    """Fit the restored window to the current monitor's usable space."""
+    minimum_width = window.minimumWidth()
+    minimum_height = window.minimumHeight()
+    screen = None
+
+    def fit():
+        if screen is None or window.visibility() != QQuickWindow.Visibility.Windowed:
+            return
+        area = screen.availableGeometry()
+        if area.isEmpty():
+            return
+        window.setMinimumWidth(min(minimum_width, area.width()))
+        window.setMinimumHeight(min(minimum_height, area.height()))
+        bounds = window.geometry()
+        width = min(bounds.width(), area.width())
+        height = min(bounds.height(), area.height())
+        x = max(area.x(), min(bounds.x(), area.x() + area.width() - width))
+        y = max(area.y(), min(bounds.y(), area.y() + area.height() - height))
+        fitted = QRect(x, y, width, height)
+        if bounds != fitted:
+            window.setGeometry(fitted)
+
+    def fit_later():
+        QTimer.singleShot(0, fit)
+
+    def change_screen(next_screen):
+        nonlocal screen
+        if screen is not None:
+            screen.availableGeometryChanged.disconnect(fit_later)
+        screen = next_screen
+        if screen is not None:
+            screen.availableGeometryChanged.connect(fit_later)
+        fit_later()
+
+    window.screenChanged.connect(change_screen)
+    window.visibilityChanged.connect(fit_later)
+    change_screen(window.screen())
+    fit()
+
+
 def decorate_windows_frame(window):
     """Give the custom header a native compositor shadow and rounded corners."""
     from ctypes import byref, c_int, sizeof, windll
@@ -3073,6 +3114,7 @@ def main():
     window = engine.rootObjects()[0]
     if app.platformName() == "windows":
         decorate_windows_frame(window)
+        keep_window_on_screen(window)
     if args.check_launch:
         def check():
             webgl_ready = bridge._viewport_preview_active
