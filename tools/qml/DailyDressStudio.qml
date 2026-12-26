@@ -631,7 +631,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             readonly property var palettes: studio.savedPalettes.filter(item => !!item.colors[tint.colorKey])
             visible: palettes.length > 0
-            model: ["Saved swatch…", ...palettes.map(item => item.name)]
+            model: ["Apply " + tint.material + " swatch…", ...palettes.map(item => item.name)]
             onActivated: function(index) {
                 const name = index > 0 ? textAt(index) : ""
                 currentIndex = 0
