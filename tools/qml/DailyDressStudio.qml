@@ -271,13 +271,29 @@ ApplicationWindow {
             SoftTip { text: "Take this look out of game rotation"; visible: parent.hovered }
         }
         Pill {
+            id: gameApprovalButton
             objectName: approvalControls.buttonName
             enabled: !studio.previewBusy && !studio.previewError && studio.gameApproval !== "approved"
             active: studio.gameApproval === "approved"
             padding: 6; horizontalPadding: 9
-            text: active ? "Approved for game"
+            text: active ? "✓ Approved for game"
                   : studio.gameApproval === "changes" ? "Update game look"
                   : studio.gameApproval === "review" ? "Review and approve" : "Approve for game"
+            background: Rectangle {
+                radius: 12
+                color: gameApprovalButton.active ? "#7957ad"
+                       : gameApprovalButton.down ? "#dfd0f2"
+                       : gameApprovalButton.hovered ? "#ece1f8" : "#f4ebfb"
+                border.color: gameApprovalButton.visualFocus ? window.ink : "#a285c3"
+            }
+            contentItem: Text {
+                text: gameApprovalButton.text
+                color: gameApprovalButton.active ? "#fff" : "#543482"
+                opacity: gameApprovalButton.active || gameApprovalButton.enabled ? 1 : .5
+                font.pixelSize: 14; font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
             onClicked: { approvalControls.showStyled(); studio.approveForGame() }
             SoftTip {
                 text: studio.gameApproval === "changes"
