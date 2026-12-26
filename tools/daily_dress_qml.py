@@ -206,6 +206,7 @@ class StudioBridge(QObject):
     shadingBasesChanged = Signal()
     previewChanged = Signal()
     historyChanged = Signal()
+    undoBoundaryRequested = Signal(str, str)
     gameApprovalChanged = Signal()
     styleChanged = Signal()
     renderStateChanged = Signal()
@@ -236,6 +237,7 @@ class StudioBridge(QObject):
         self.source_revision = 0
         self.reference_relative = ""
         self._search = self._status_filter = self._tag_filter = ""
+        self._pending_cross_skin_undo = None
         self._review_mode = False
         self._review_origin = None
         self._review_remaining = 0
@@ -1139,6 +1141,27 @@ class StudioBridge(QObject):
         if not self._viewport_preview_active:
             self._refresh_preview()
 
+    @Slot(result="QVariantMap")
+    def wardrobeLocation(self):
+        return {
+            "source": str(self.source), "search": self._search,
+            "status": self._status_filter, "tag": self._tag_filter,
+            "skin": self.selectedSkinKey, "index": self.current_visible_index,
+            "held": self._held_relative or "",
+        }
+
+    @Slot("QVariantMap", result=bool)
+    def restoreWardrobeLocation(self, location):
+        if self._review_mode or location.get("source") != str(self.source):
+            return False
+        self._search = location["search"]
+        self._status_filter = location["status"]
+        self._tag_filter = location["tag"]
+        self._held_relative = location["held"] or None
+        self.apply_filters(preferred=location["skin"], fallback=location["index"])
+        self.filtersChanged.emit()
+        return True
+
     @Slot(str)
     def setSearch(self, text):
         if self._review_mode:
@@ -1328,7 +1351,7 @@ class StudioBridge(QObject):
         self._metadata_saved()
         return True
 
-    def _history(self, undo):
+    def _history(self, undo, confirmed_action=None):
         self.endPixelStroke()
         if self.texturePainting:
             key = (self.source, self._editor_relative)
@@ -1351,6 +1374,18 @@ class StudioBridge(QObject):
             return
         action = stack[-1]
         kind, relative, before, after = action
+        if undo and confirmed_action is not None and action is not confirmed_action:
+            return
+        if undo and relative != self.selectedSkinKey and action is not confirmed_action:
+            self._pending_cross_skin_undo = action
+            skin = next((entry for entry in self.all_skins if entry.relative == relative), None)
+            description = {
+                "style": "a style change", "reference": "a wardrobe reference change",
+                "pixels": "a recolor area edit", "approval": "a recolor approval",
+                "armModel": "an arm model change", "metadata": "a wardrobe decision",
+            }.get(kind, "an edit")
+            self.undoBoundaryRequested.emit(skin.name if skin else "", description)
+            return
         if kind == "style":
             self._restore_style(relative, before if undo else after)
         elif kind == "reference":
@@ -1402,6 +1437,17 @@ class StudioBridge(QObject):
     @Slot()
     def undo(self):
         self._history(True)
+
+    @Slot()
+    def confirmCrossSkinUndo(self):
+        action = self._pending_cross_skin_undo
+        self._pending_cross_skin_undo = None
+        if action is not None:
+            self._history(True, confirmed_action=action)
+
+    @Slot()
+    def cancelCrossSkinUndo(self):
+        self._pending_cross_skin_undo = None
 
     @Slot()
     def redo(self):

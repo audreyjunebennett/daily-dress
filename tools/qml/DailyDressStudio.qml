@@ -36,7 +36,7 @@ ApplicationWindow {
     property string assignmentTag: ""
     property bool approveAllAngles: false
     readonly property color assignmentHighlight: "#ecdef8"
-    readonly property bool wardrobeKeysEnabled: !activeWorkspace && !categoryDialog.visible && !skinNameDialog.visible
+    readonly property bool wardrobeKeysEnabled: !activeWorkspace && !categoryDialog.visible && !skinNameDialog.visible && !undoBoundaryDialog.visible
         && !(activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
     readonly property bool sortingKeysEnabled: studio.hasSkins && wardrobeKeysEnabled
     function monitorKey() {
@@ -69,7 +69,63 @@ ApplicationWindow {
         if (status === "remove") studio.toggleRemoved()
         else studio.setStatus(status)
     }
-    onActiveWorkspaceChanged: { if (!activeWorkspace) Qt.callLater(function() { carousel.forceActiveFocus() }) }
+    property var wardrobeBack: []
+    property var wardrobeForward: []
+    property var editorReturnLocation: null
+    property bool searchingWardrobe: false
+    function currentWardrobeLocation() {
+        const location = studio.wardrobeLocation()
+        location.offset = Math.max(0, carousel.contentX - carousel.originX)
+        return location
+    }
+    function restoreCarouselOffset(location) {
+        Qt.callLater(function() {
+            carousel.forceLayout()
+            carousel.contentX = carousel.originX + Math.min(location.offset, Math.max(0, carousel.contentWidth - carousel.width))
+        })
+    }
+    function rememberWardrobeLocation() {
+        carousel.cancelFlick()
+        wardrobeBack = [...wardrobeBack.slice(-49), currentWardrobeLocation()]
+        wardrobeForward = []
+    }
+    function changeWardrobeFilter(filter) {
+        searchingWardrobe = false
+        rememberWardrobeLocation()
+        studio.setFilter(filter)
+    }
+    function navigateWardrobe(back) {
+        const history = back ? wardrobeBack : wardrobeForward
+        if (!history.length) return
+        carousel.cancelFlick()
+        const previous = currentWardrobeLocation()
+        const destination = history[history.length - 1]
+        if (!studio.restoreWardrobeLocation(destination)) {
+            wardrobeBack = []
+            wardrobeForward = []
+            return
+        }
+        searchingWardrobe = false
+        wardrobeSearch.text = destination.search
+        if (back) {
+            wardrobeBack = history.slice(0, -1)
+            wardrobeForward = [...wardrobeForward, previous]
+        } else {
+            wardrobeForward = history.slice(0, -1)
+            wardrobeBack = [...wardrobeBack, previous]
+        }
+        restoreCarouselOffset(destination)
+        carousel.forceActiveFocus()
+    }
+    onActiveWorkspaceChanged: {
+        if (activeWorkspace) {
+            editorReturnLocation = currentWardrobeLocation()
+        } else {
+            const location = editorReturnLocation
+            if (location && location.skin === studio.selectedSkinKey) restoreCarouselOffset(location)
+            Qt.callLater(function() { carousel.forceActiveFocus() })
+        }
+    }
     // Explicit light palette: Windows dark-mode defaults otherwise make input
     // text nearly white on our deliberately pale custom field backgrounds.
     palette.text: ink
@@ -1513,7 +1569,35 @@ ApplicationWindow {
         standardButtons: Dialog.Close
         LabelText { text: studio.closeErrorText(); wrapMode: Text.Wrap; Layout.maximumWidth: 400 }
     }
+    Dialog {
+        id: undoBoundaryDialog
+        objectName: "undoBoundaryDialog"
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        title: "Undo outside this skin?"
+        property string targetSkin: ""
+        property string actionDescription: ""
+        onClosed: studio.cancelCrossSkinUndo()
+        ColumnLayout {
+            LabelText {
+                Layout.maximumWidth: 360
+                wrapMode: Text.Wrap
+                text: undoBoundaryDialog.targetSkin
+                      ? "The next Undo would reverse " + undoBoundaryDialog.actionDescription + " on “" + undoBoundaryDialog.targetSkin + "”."
+                      : "The next Undo would reverse " + undoBoundaryDialog.actionDescription + " for the wardrobe."
+            }
+            Row {
+                Layout.alignment: Qt.AlignRight
+                Pill { text: "Cancel"; onClicked: undoBoundaryDialog.close() }
+                Pill {
+                    text: undoBoundaryDialog.targetSkin ? "Undo on that skin" : "Undo wardrobe change"
+                    onClicked: { studio.confirmCrossSkinUndo(); undoBoundaryDialog.close() }
+                }
+            }
+        }
+    }
     function stepHistory(undo) {
+        if (undoBoundaryDialog.visible) return
         if (studio.editorMode === "pixels" && workspaceLoader.item && workspaceLoader.item.queueHistory(undo)) return
         if (undo) studio.undo()
         else studio.redo()
@@ -1525,7 +1609,7 @@ ApplicationWindow {
     Shortcut { sequence: "3"; enabled: window.wardrobeKeysEnabled && studio.canUndo; autoRepeat: false; onActivated: window.stepHistory(true) }
     Shortcut {
         sequence: "Escape"
-        enabled: studio.editorMode !== "" && workspaceLoader.item !== null && !workspaceLoader.item.modalOpen
+        enabled: studio.editorMode !== "" && workspaceLoader.item !== null && !workspaceLoader.item.modalOpen && !undoBoundaryDialog.visible
         onActivated: studio.closeEditor()
     }
     Connections {
@@ -1536,6 +1620,12 @@ ApplicationWindow {
         }
         function onSelectionChanged() { Qt.callLater(syncCarousel) }
         function onEditorChanged() { Qt.callLater(syncCarousel) }
+        function onUndoBoundaryRequested(name, description) {
+            if (undoBoundaryDialog.visible) return
+            undoBoundaryDialog.targetSkin = name
+            undoBoundaryDialog.actionDescription = description
+            undoBoundaryDialog.open()
+        }
     }
 
     header: Rectangle {
@@ -1549,7 +1639,15 @@ ApplicationWindow {
                 LabelText { text: studio.wardrobeName; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
                 Caption { text: studio.wardrobeInfo }
             }
-            Pill { text: "Change wardrobe…"; visible: !window.activeWorkspace; onClicked: studio.chooseSource() }
+            Pill { text: "Change wardrobe…"; visible: !window.activeWorkspace; onClicked: {
+                    const previousSource = studio.wardrobeLocation().source
+                    studio.chooseSource()
+                    if (studio.wardrobeLocation().source !== previousSource) {
+                        wardrobeBack = []
+                        wardrobeForward = []
+                        wardrobeSearch.clear()
+                    }
+                } }
             Pill {
                 objectName: "resetAllPixels"
                 text: "Revert all fixes"
@@ -1965,6 +2063,20 @@ ApplicationWindow {
                     Layout.minimumHeight: 49; Layout.maximumHeight: 49
                     spacing: 8
                     Pill {
+                        text: "‹"; horizontalPadding: 8
+                        enabled: !studio.reviewMode && window.wardrobeBack.length > 0
+                        Accessible.name: "Back in wardrobe"
+                        onClicked: window.navigateWardrobe(true)
+                        SoftTip { text: "Back to previous wardrobe view"; visible: parent.hovered }
+                    }
+                    Pill {
+                        text: "›"; horizontalPadding: 8
+                        enabled: !studio.reviewMode && window.wardrobeForward.length > 0
+                        Accessible.name: "Forward in wardrobe"
+                        onClicked: window.navigateWardrobe(false)
+                        SoftTip { text: "Forward to next wardrobe view"; visible: parent.hovered }
+                    }
+                    Pill {
                         objectName: "reviewUnsorted"
                         text: studio.reviewMode ? "‹ Back to wardrobe" : "Review Unsorted"
                         active: true; horizontalPadding: 12
@@ -2052,10 +2164,16 @@ ApplicationWindow {
                         }
                     }
                     TextField {
+                        id: wardrobeSearch
                         objectName: "wardrobeSearch"
                         Layout.preferredWidth: window.width < 1150 ? 128 : 184
                         placeholderTextColor: "#8d8198"; placeholderText: "Search skins…"; selectByMouse: true
-                        onTextEdited: studio.setSearch(text)
+                        onActiveFocusChanged: { if (!activeFocus) window.searchingWardrobe = false }
+                        onTextEdited: {
+                            if (!window.searchingWardrobe) window.rememberWardrobeLocation()
+                            window.searchingWardrobe = true
+                            studio.setSearch(text)
+                        }
                         background: Rectangle { radius: 15; color: "#f5f1f7"; border.color: parent.activeFocus ? window.accent : "transparent" }
                     }
                     Repeater {
@@ -2080,7 +2198,7 @@ ApplicationWindow {
                                 (statusKey !== "" ? studio.statusFilter === statusKey : studio.tagFilter === tagKey)
                             onClicked: {
                                 if (window.assigningCategories) window.assignmentTag = tagKey
-                                else studio.setFilter(modelData)
+                                else window.changeWardrobeFilter(modelData)
                             }
                         }
                     }
@@ -2099,7 +2217,7 @@ ApplicationWindow {
                                 text: modelData.startsWith("tag:") ? studio.categories.find(item => item.key === modelData.slice(4))?.name || "" : modelData
                                 onTriggered: {
                                     if (window.assigningCategories) window.assignmentTag = modelData.startsWith("tag:") ? modelData.slice(4) : ""
-                                    else studio.setFilter(modelData)
+                                    else window.changeWardrobeFilter(modelData)
                                 }
                             }
                         }
@@ -2188,6 +2306,21 @@ ApplicationWindow {
                         id: carousel
                         objectName: "carousel"
                         anchors.fill: parent
+                        anchors.bottomMargin: 12
+                        ScrollBar.horizontal: ScrollBar {
+                            id: wardrobeScrollbar
+                            objectName: "wardrobeScrollbar"
+                            parent: carouselArea
+                            orientation: Qt.Horizontal
+                            x: 12; y: carouselArea.height - height
+                            width: carouselArea.width - 24; height: 12
+                            z: 2
+                            policy: ScrollBar.AlwaysOn
+                            visible: size < 1
+                            Accessible.name: "Scroll wardrobe"
+                            background: Rectangle { radius: 5; color: "#f1eaf6" }
+                            contentItem: Rectangle { radius: 5; color: wardrobeScrollbar.pressed ? "#7957ad" : "#b19ac9" }
+                        }
                         orientation: ListView.Horizontal
                         model: studio.wardrobe
                         spacing: 12
@@ -2244,7 +2377,7 @@ ApplicationWindow {
                             height: Math.min(220, Math.max(70, carouselArea.height - 34)); width: Math.round(height * .75)
                             readonly property real distance: Math.abs(x + width / 2 - carousel.contentX - carousel.width / 2)
                             readonly property real edge: Math.min(1, distance / Math.max(1, carousel.width * .47))
-                            readonly property bool selected: index === carousel.currentIndex
+                            readonly property bool selected: index === studio.selectedIndex
                             readonly property bool assigned: window.assigningCategories && !studio.reviewMode
                                 && !!window.assignmentTag && category === window.assignmentTag
                             z: selected ? 2 : 1
