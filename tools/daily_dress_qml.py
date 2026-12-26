@@ -3023,6 +3023,20 @@ def initialize_viewport():
     return directory / "index.html"
 
 
+def decorate_windows_frame(window):
+    """Give the custom header a native compositor shadow and rounded corners."""
+    from ctypes import byref, c_int, sizeof, windll
+    from ctypes.wintypes import HWND
+
+    hwnd = HWND(window.winId())
+    # A thin extended frame lets DWM shadow the window without drawing a title bar.
+    margins = (c_int * 4)(1, 1, 1, 1)
+    windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, byref(margins))
+    # Windows 11 honors the corner preference for normal, restored windows.
+    corner_preference = c_int(2)  # DWMWCP_ROUND
+    windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, byref(corner_preference), sizeof(corner_preference))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path)
@@ -3056,8 +3070,10 @@ def main():
     if not engine.rootObjects():
         bridge.shutdown()
         return 1
+    window = engine.rootObjects()[0]
+    if app.platformName() == "windows":
+        decorate_windows_frame(window)
     if args.check_launch:
-        window = engine.rootObjects()[0]
         def check():
             webgl_ready = bridge._viewport_preview_active
             if (not bridge.previewBusy and not bridge.stage_image().isNull()
