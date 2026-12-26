@@ -8,6 +8,8 @@ ApplicationWindow {
     minimumWidth: 980; minimumHeight: 680
     visible: true
     title: "Daily Dress · Local Styling Studio"
+    readonly property bool integratedTitleBar: Qt.platform.os === "windows"
+    flags: integratedTitleBar ? Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint : Qt.Window
     color: "#fffaf7"
     font.family: "Segoe UI"
     font.pixelSize: 14
@@ -871,10 +873,107 @@ ApplicationWindow {
                             }
                     }
                 }
+                RowLayout {
+                    id: skinIdentity
+                    spacing: 5
+                    Caption {
+                        visible: studio.hasSkins && !studio.samplingColor
+                        text: studio.selectedName
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: window.width < 1150 ? 105 : 170
+                        elide: Text.ElideRight
+                        TapHandler { enabled: studio.hasSkins; onTapped: skinNameDialog.start("rename") }
+                        HoverHandler { id: skinNameHover; cursorShape: Qt.PointingHandCursor }
+                        SoftTip { text: studio.selectedName + " · Click to rename"; visible: skinNameHover.hovered }
+                    }
+                    Pill {
+                        id: skinActionsButton
+                        objectName: "skinActionsButton"
+                        visible: studio.hasSkins && !studio.samplingColor
+                        text: "⋯"
+                        Layout.preferredWidth: 30; Layout.preferredHeight: 30
+                        padding: 0
+                        Accessible.name: "Skin actions"
+                        background: Rectangle {
+                            radius: width / 2
+                            color: skinActionsButton.down ? "#c8d9f4" : skinActionsButton.hovered ? "#d6e4fa" : "#e5eefc"
+                            border.color: skinActionsButton.visualFocus ? window.accent : "#c5d6f0"
+                        }
+                        contentItem: Item {
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 3
+                                Repeater {
+                                    model: 3
+                                    Rectangle { width: 3; height: 3; radius: 1.5; color: "#49648d" }
+                                }
+                            }
+                        }
+                        onClicked: skinActions.open()
+                        Popup {
+                            id: skinActions
+                            objectName: "skinActionsMenu"
+                            parent: skinActionsButton
+                            popupType: Popup.Item
+                            x: skinActionsButton.width - width
+                            y: skinActionsButton.height
+                            margins: 8
+                            width: 270
+                            padding: 5
+                            focus: true
+                            background: SoftPopupSurface {}
+                            contentItem: Column {
+                                spacing: 2
+                                Pill {
+                                    objectName: "renameSkinAction"
+                                    width: parent.width
+                                    text: "Rename…"
+                                    onClicked: { skinActions.close(); skinNameDialog.start("rename") }
+                                }
+                                Pill {
+                                    width: parent.width
+                                    objectName: "duplicateLook"
+                                    text: "Duplicate look"
+                                    enabled: !studio.texturePainting
+                                    onClicked: { skinActions.close(); studio.duplicateLook() }
+                                }
+                                Pill {
+                                    width: parent.width
+                                    objectName: "saveStyledAsNewSkin"
+                                    text: "Save styled as new skin…"
+                                    enabled: !studio.texturePainting && !studio.previewBusy && !studio.previewError
+                                    onClicked: { skinActions.close(); skinNameDialog.start("styled") }
+                                }
+                                Pill {
+                                    width: parent.width
+                                    objectName: "markShadingBase"
+                                    text: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
+                                          ? "Remove as shading base" : "Make shading base"
+                                    onClicked: { skinActions.close(); studio.toggleShadingBase() }
+                                }
+                                Rectangle { width: parent.width; height: 1; color: "#ded4e7"; visible: editor.use3D && editor.marking }
+                                Pill {
+                                    width: parent.width
+                                    text: "Record area review from this angle"
+                                    visible: editor.use3D && editor.marking
+                                    enabled: fixViewport.ready
+                                    onClicked: { skinActions.close(); fixViewport.queueAction("approve", 0) }
+                                }
+                                Pill {
+                                    width: parent.width
+                                    text: "Record area review from all angles"
+                                    visible: editor.use3D && editor.marking
+                                    enabled: fixViewport.ready
+                                    onClicked: { skinActions.close(); fixViewport.queueAction("approveAll", 0) }
+                                }
+                            }
+                        }
+                    }
+                }
                 Item {
                     visible: !studio.samplingColor
                     Layout.preferredWidth: Math.max(0, editorControlsColumn.x + editorControlsColumn.width / 2
-                                                    - topEditorTools.implicitWidth / 2 - editorModeSwitch.width - 10)
+                                                    - topEditorTools.implicitWidth / 2 - editorModeSwitch.width - skinIdentity.width - 16)
                 }
                 RowLayout {
                     id: topEditorTools
@@ -998,96 +1097,6 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillWidth: true }
-                Caption {
-                    text: studio.selectedName; Layout.minimumWidth: 0; Layout.maximumWidth: 250; elide: Text.ElideRight
-                    TapHandler { enabled: studio.hasSkins; onTapped: skinNameDialog.start("rename") }
-                    HoverHandler { id: skinNameHover; cursorShape: Qt.PointingHandCursor }
-                    SoftTip { text: studio.selectedName + " · Click to rename"; visible: skinNameHover.hovered }
-                }
-                Pill {
-                    id: skinActionsButton
-                    objectName: "skinActionsButton"
-                    visible: studio.hasSkins && !studio.samplingColor
-                    text: "⋯"
-                    Layout.preferredWidth: 30; Layout.preferredHeight: 30
-                    padding: 0
-                    Accessible.name: "Skin actions"
-                    background: Rectangle {
-                        radius: width / 2
-                        color: skinActionsButton.down ? "#c8d9f4" : skinActionsButton.hovered ? "#d6e4fa" : "#e5eefc"
-                        border.color: skinActionsButton.visualFocus ? window.accent : "#c5d6f0"
-                    }
-                    contentItem: Item {
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 3
-                            Repeater {
-                                model: 3
-                                Rectangle { width: 3; height: 3; radius: 1.5; color: "#49648d" }
-                            }
-                        }
-                    }
-                    onClicked: skinActions.open()
-                    Popup {
-                        id: skinActions
-                        objectName: "skinActionsMenu"
-                        parent: skinActionsButton
-                        popupType: Popup.Item
-                        x: skinActionsButton.width - width
-                        y: skinActionsButton.height
-                        margins: 8
-                        width: 270
-                        padding: 5
-                        focus: true
-                        background: SoftPopupSurface {}
-                        contentItem: Column {
-                            spacing: 2
-                            Pill {
-                                objectName: "renameSkinAction"
-                                width: parent.width
-                                text: "Rename…"
-                                onClicked: { skinActions.close(); skinNameDialog.start("rename") }
-                            }
-                            Pill {
-                                width: parent.width
-                                objectName: "duplicateLook"
-                                text: "Duplicate look"
-                                enabled: !studio.texturePainting
-                                onClicked: { skinActions.close(); studio.duplicateLook() }
-                            }
-                            Pill {
-                                width: parent.width
-                                objectName: "saveStyledAsNewSkin"
-                                text: "Save styled as new skin…"
-                                enabled: !studio.texturePainting && !studio.previewBusy && !studio.previewError
-                                onClicked: { skinActions.close(); skinNameDialog.start("styled") }
-                            }
-                            Pill {
-                                width: parent.width
-                                objectName: "markShadingBase"
-                                text: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
-                                      ? "Remove as shading base" : "Make shading base"
-                                onClicked: { skinActions.close(); studio.toggleShadingBase() }
-                            }
-                            Rectangle { width: parent.width; height: 1; color: "#ded4e7"; visible: editor.use3D && editor.marking }
-                            Pill {
-                                width: parent.width
-                                text: "Record area review from this angle"
-                                visible: editor.use3D && editor.marking
-                                enabled: fixViewport.ready
-                                onClicked: { skinActions.close(); fixViewport.queueAction("approve", 0) }
-                            }
-                            Pill {
-                                width: parent.width
-                                text: "Record area review from all angles"
-                                visible: editor.use3D && editor.marking
-                                enabled: fixViewport.ready
-                                onClicked: { skinActions.close(); fixViewport.queueAction("approveAll", 0) }
-                            }
-                        }
-                    }
-                }
-                Caption { visible: !studio.samplingColor && !studio.texturePainting; text: studio.correctionCount + " corrected" }
                 Pill {
                     visible: studio.samplingTarget === "hair color" || studio.samplingTarget === "skin tone"
                     text: "Use detected " + studio.samplingTarget
@@ -1395,6 +1404,12 @@ ApplicationWindow {
                             onNavigate: editor.navigate(1)
                         }
 
+                    }
+                    Caption {
+                        visible: !studio.samplingColor && !studio.texturePainting && studio.correctionCount > 0
+                        text: studio.correctionCount + " corrected"
+                        color: "#9d91ad"
+                        Layout.alignment: Qt.AlignHCenter
                     }
                     RowLayout {
                         visible: !studio.samplingColor
@@ -2035,13 +2050,20 @@ ApplicationWindow {
     }
 
     header: Rectangle {
-        height: 70; color: "#ffffff"
+        id: studioHeader
+        readonly property bool compact: window.width < 1180
+        height: window.integratedTitleBar ? 68 : 70
+        color: "#ffffff"
         RowLayout {
-            anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 24; spacing: 20
+            anchors.fill: parent
+            anchors.leftMargin: studioHeader.compact ? 14 : 24
+            anchors.rightMargin: window.integratedTitleBar ? 156 : 24
+            spacing: studioHeader.compact ? 6 : 14
             Text { text: "Daily Dress"; color: window.accent; font.pixelSize: 25; font.weight: Font.Bold }
-            Rectangle { width: 1; height: 28; color: window.line }
+            Rectangle { visible: !(studioHeader.compact && studio.texturePainting); width: 1; height: 28; color: window.line }
             ColumnLayout {
-                spacing: 1; Layout.maximumWidth: 240
+                visible: !(studioHeader.compact && studio.texturePainting)
+                spacing: 1; Layout.maximumWidth: 180
                 LabelText { text: studio.wardrobeName; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
                 Caption { text: studio.wardrobeInfo }
             }
@@ -2087,7 +2109,22 @@ ApplicationWindow {
                 }
                 Pill { text: "Revert to original"; enabled: studio.hasTextureDraft; onClicked: studio.revertTextureDraft() }
             }
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                DragHandler {
+                    enabled: window.integratedTitleBar
+                    target: null
+                    onActiveChanged: if (active) window.startSystemMove()
+                }
+                TapHandler {
+                    enabled: window.integratedTitleBar
+                    onDoubleTapped: {
+                        if (window.visibility === Window.Maximized) window.showNormal()
+                        else window.showMaximized()
+                    }
+                }
+            }
             Caption { text: studio.statusText; color: "#4b826b" }
             Pill { objectName: "studioUndo"; text: "Undo"; enabled: studio.canUndo; onClicked: window.stepHistory(true); SoftTip { text: window.wardrobeOpen && !studio.texturePainting ? "3 or Ctrl+Z" : "Ctrl+Z"; visible: parent.hovered } }
             Pill { objectName: "studioRedo"; text: "Redo"; enabled: studio.canRedo; onClicked: window.stepHistory(false); SoftTip { text: "Ctrl+Y"; visible: parent.hovered } }

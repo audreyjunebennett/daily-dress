@@ -21,7 +21,7 @@ from uuid import uuid4
 
 from PIL import Image, ImageDraw
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, Property, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import QColor, QIcon, QImage
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickImageProvider, QQuickWindow
 from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QMessageBox
@@ -3039,7 +3039,11 @@ def main():
     viewport_path = None if args.software_preview else initialize_viewport()
     if args.require_webgl and viewport_path is None:
         parser.error("Build the local viewport and install Qt WebEngine first")
+    if sys.platform == "win32":
+        from ctypes import windll
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("DailyDress.Styler")
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("qml") / "icons" / "daily-dress.ico")))
     bridge = StudioBridge(source=args.source, state_directory=args.state_directory, viewport_path=viewport_path)
     app.aboutToQuit.connect(bridge.flush)
     app.aboutToQuit.connect(bridge.shutdown)
