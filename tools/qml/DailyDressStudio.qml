@@ -554,16 +554,35 @@ ApplicationWindow {
                 SoftTip { text: wheelButton.text; visible: wheelButton.hovered }
             }
         }
-        SoftCombo {
-            Layout.fillWidth: true
+        Pill {
+            id: savedSwatchButton
             readonly property var palettes: studio.savedPalettes.filter(item => !!item.colors[tint.colorKey])
             visible: palettes.length > 0
-            model: ["Palette swatch…", ...palettes.map(item => item.name)]
-            onActivated: {
-                if (currentIndex > 0) studio.applyPalette(currentText, tint.colorKey)
-                currentIndex = 0
+            text: "Saved swatch…"
+            padding: 5; horizontalPadding: 7
+            background: Rectangle { radius: 10; color: parent.hovered ? "#f6f1fa" : "#fff"; border.color: "#ded4e7" }
+            contentItem: Row {
+                spacing: 5
+                Image { source: "icons/palette.svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
+                LabelText { text: savedSwatchButton.text; anchors.verticalCenter: parent.verticalCenter }
+            }
+            onClicked: savedSwatchesMenu.open()
+            SoftTip { text: "Apply just the color for " + tint.target; visible: parent.hovered }
+            Menu {
+                id: savedSwatchesMenu
+                y: savedSwatchButton.height
+                background: SoftPopupSurface {}
+                Repeater {
+                    model: savedSwatchButton.palettes
+                    MenuItem {
+                        required property var modelData
+                        text: modelData.name + "  " + modelData.colors[tint.colorKey]
+                        onTriggered: studio.applyPalette(modelData.name, tint.colorKey)
+                    }
+                }
             }
         }
+        Caption { text: "Recent colors"; visible: studio.hasSkins && studio.recentColors.length > 0 }
         RecentSwatches {
             colorKey: tint.colorKey
             visible: studio.hasSkins && studio.recentColors.length > 0
@@ -979,6 +998,40 @@ ApplicationWindow {
                     HoverHandler { id: skinNameHover; cursorShape: Qt.PointingHandCursor }
                     SoftTip { text: studio.selectedName + " · Click to rename"; visible: skinNameHover.hovered }
                 }
+                Pill {
+                    id: skinActionsButton
+                    objectName: "skinActionsButton"
+                    visible: studio.hasSkins && !studio.samplingColor
+                    text: "⋯"
+                    padding: 5; horizontalPadding: 10
+                    Accessible.name: "Skin actions"
+                    onClicked: skinActions.open()
+                    Menu {
+                        id: skinActions
+                        x: skinActionsButton.width - width
+                        y: skinActionsButton.height
+                        background: SoftPopupSurface {}
+                        MenuItem { text: "Rename…"; onTriggered: skinNameDialog.start("rename") }
+                        MenuItem {
+                            objectName: "duplicateLook"
+                            text: "Duplicate look"
+                            enabled: !studio.texturePainting
+                            onTriggered: studio.duplicateLook()
+                        }
+                        MenuItem {
+                            objectName: "saveStyledAsNewSkin"
+                            text: "Save styled as new skin…"
+                            enabled: !studio.texturePainting && !studio.previewBusy && !studio.previewError
+                            onTriggered: skinNameDialog.start("styled")
+                        }
+                        MenuItem {
+                            objectName: "markShadingBase"
+                            text: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
+                                  ? "Remove as shading base" : "Make shading base"
+                            onTriggered: studio.toggleShadingBase()
+                        }
+                    }
+                }
                 Caption { visible: !studio.samplingColor && !studio.texturePainting; text: studio.correctionCount + " corrected" }
                 Pill {
                     visible: studio.samplingTarget === "hair color" || studio.samplingTarget === "skin tone"
@@ -1048,14 +1101,14 @@ ApplicationWindow {
                         SoftCombo {
                             visible: studio.savedPalettes.length > 0
                             Layout.fillWidth: true
-                            model: ["Apply palette…", ...studio.savedPalettes.map(item => item.name)]
+                            model: ["Apply whole palette…", ...studio.savedPalettes.map(item => item.name)]
                             onActivated: {
                                 if (currentIndex > 0) studio.applyPalette(currentText, "")
                                 currentIndex = 0
                             }
                         }
                         Pill {
-                            text: "Save palette…"; padding: 5; horizontalPadding: 8
+                            text: "Save current colors…"; padding: 5; horizontalPadding: 8
                             onClicked: paletteNameDialog.open()
                         }
                         Loader {
@@ -1331,13 +1384,6 @@ ApplicationWindow {
                         }
                         Item { Layout.fillWidth: true }
                         Pill {
-                            objectName: "duplicateLook"
-                            text: "Duplicate look"
-                            visible: !studio.samplingColor && !studio.texturePainting
-                            onClicked: studio.duplicateLook()
-                            SoftTip { text: "Make another editable look from this skin"; visible: parent.hovered }
-                        }
-                        Pill {
                             visible: editor.showAtlas && editor.marking
                             text: "Revert area"; horizontalPadding: 6; padding: 6
                             enabled: pixels.hasSelection && studio.correctionCount > 0
@@ -1370,22 +1416,6 @@ ApplicationWindow {
                         clip: true; contentWidth: availableWidth
                         ColumnLayout {
                             width: editorSideScroll.availableWidth; spacing: window.height < 760 ? 2 : 4
-                            Pill {
-                                objectName: "markShadingBase"
-                                visible: !studio.texturePainting
-                                text: active ? "✓ Shading base" : "Make shading base"
-                                active: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
-                                padding: 5; horizontalPadding: 7
-                                onClicked: studio.toggleShadingBase()
-                            }
-                            Pill {
-                                objectName: "saveStyledAsNewSkin"
-                                visible: !studio.texturePainting
-                                enabled: !studio.previewBusy && !studio.previewError
-                                text: "Save styled as new skin…"
-                                padding: 5; horizontalPadding: 7
-                                onClicked: skinNameDialog.start("styled")
-                            }
                             Toggle {
                                 objectName: "idleAnimationsToggle"
                                 visible: editor.use3D && !studio.texturePainting
