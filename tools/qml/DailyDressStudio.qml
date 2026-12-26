@@ -36,7 +36,6 @@ ApplicationWindow {
     readonly property bool wardrobeOpen: wardrobeAvailable && !wardrobeCollapsed
     property bool assigningCategories: false
     property string assignmentTag: ""
-    property bool approveAllAngles: false
     readonly property color assignmentHighlight: "#ecdef8"
     readonly property bool wardrobeKeysEnabled: wardrobeOpen && !studio.texturePainting && !categoryDialog.visible && !skinNameDialog.visible && !undoBoundaryDialog.visible
         && !(activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
@@ -626,33 +625,24 @@ ApplicationWindow {
                 SoftTip { text: wheelButton.text; visible: wheelButton.hovered }
             }
         }
-        Pill {
+        SoftCombo {
             id: savedSwatchButton
+            objectName: "savedSwatchButton"
+            Layout.fillWidth: true
             readonly property var palettes: studio.savedPalettes.filter(item => !!item.colors[tint.colorKey])
             visible: palettes.length > 0
-            text: "Saved swatch…"
-            padding: 5; horizontalPadding: 7
-            background: Rectangle { radius: 10; color: parent.hovered ? "#f6f1fa" : "#fff"; border.color: "#ded4e7" }
+            model: ["Saved swatch…", ...palettes.map(item => item.name)]
+            onActivated: function(index) {
+                const name = index > 0 ? textAt(index) : ""
+                currentIndex = 0
+                if (name) studio.applyPalette(name, tint.colorKey)
+            }
             contentItem: Row {
                 spacing: 5
                 Image { source: "icons/swatch-" + tint.material + ".svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
-                LabelText { text: savedSwatchButton.text; anchors.verticalCenter: parent.verticalCenter }
+                LabelText { text: savedSwatchButton.displayText; anchors.verticalCenter: parent.verticalCenter }
             }
-            onClicked: savedSwatchesMenu.open()
-            SoftTip { text: "Apply just the color for " + tint.target; visible: parent.hovered }
-            Menu {
-                id: savedSwatchesMenu
-                y: savedSwatchButton.height
-                background: SoftPopupSurface {}
-                Repeater {
-                    model: savedSwatchButton.palettes
-                    MenuItem {
-                        required property var modelData
-                        text: modelData.name + "  " + modelData.colors[tint.colorKey]
-                        onTriggered: studio.applyPalette(modelData.name, tint.colorKey)
-                    }
-                }
-            }
+            Accessible.description: "Apply just the color for " + tint.target
         }
         Caption { text: "Recent colors"; visible: studio.hasSkins && studio.recentColors.length > 0 }
         RecentSwatches {
@@ -1006,67 +996,6 @@ ApplicationWindow {
                         }
                         onToggled: studio.setMirrorPixels(checked)
                     }
-                    Rectangle {
-                        id: approvalControl
-                        visible: editor.use3D && editor.marking
-                        enabled: fixViewport.ready
-                        implicitWidth: approvalButtons.implicitWidth + 6
-                        implicitHeight: approvalButtons.implicitHeight + 6
-                        radius: height / 2
-                        color: window.approveAllAngles ? "#eee3fa" : "#f7eef6"
-                        border.color: window.approveAllAngles ? "#c8afe4" : "#e8d8e7"
-                        Row {
-                            id: approvalButtons
-                            anchors.centerIn: parent
-                            spacing: 1
-                            Pill {
-                                objectName: "approveVisiblePixels"
-                                width: 90
-                                height: 32
-                                padding: 4
-                                text: window.approveAllAngles ? "Approve all" : "Looks good!"
-                                active: window.approveAllAngles
-                                onClicked: fixViewport.queueAction(window.approveAllAngles ? "approveAll" : "approve", 0)
-                                SoftTip {
-                                    text: window.approveAllAngles
-                                          ? "Approve " + editor.material + " from all angles on checked parts and layers"
-                                          : "Approve visible " + editor.material + " pixels from this angle"
-                                    visible: parent.hovered
-                                }
-                            }
-                            Pill {
-                                id: approvalToggle
-                                objectName: "approvalScopeToggle"
-                                width: 32
-                                height: 32
-                                padding: 0
-                                contentItem: Item {
-                                    Image {
-                                        anchors.centerIn: parent
-                                        width: 18; height: 18
-                                        source: "icons/thumbs-up.svg"
-                                        opacity: approvalToggle.enabled ? 1 : .4
-                                    }
-                                }
-                                checkable: true
-                                checked: window.approveAllAngles
-                                Accessible.name: "Approve from all angles"
-                                onToggled: window.approveAllAngles = checked
-                                background: Rectangle {
-                                    radius: width / 2
-                                    color: approvalToggle.checked ? "#d4baef" : "#f3dce5"
-                                    border.color: approvalToggle.visualFocus ? window.accent
-                                                  : approvalToggle.checked ? "#ad86d5" : "#e8c7d6"
-                                    border.width: approvalToggle.visualFocus ? 2 : 1
-                                    opacity: approvalToggle.hovered || approvalToggle.checked ? 1 : .8
-                                }
-                                SoftTip {
-                                    text: approvalToggle.checked ? "Switch to current angle" : "Switch to all angles"
-                                    visible: approvalToggle.hovered
-                                }
-                            }
-                        }
-                    }
                 }
                 Item { Layout.fillWidth: true }
                 Caption {
@@ -1101,6 +1030,9 @@ ApplicationWindow {
                     onClicked: skinActions.open()
                     Menu {
                         id: skinActions
+                        objectName: "skinActionsMenu"
+                        parent: skinActionsButton
+                        popupType: Popup.Item
                         x: skinActionsButton.width - width
                         y: skinActionsButton.height
                         background: SoftPopupSurface {}
@@ -1122,6 +1054,19 @@ ApplicationWindow {
                             text: studio.shadingBases.some(item => item.key === studio.selectedSkinKey)
                                   ? "Remove as shading base" : "Make shading base"
                             onTriggered: studio.toggleShadingBase()
+                        }
+                        MenuSeparator { visible: editor.use3D && editor.marking }
+                        MenuItem {
+                            text: "Record area review from this angle"
+                            visible: editor.use3D && editor.marking
+                            enabled: fixViewport.ready
+                            onTriggered: fixViewport.queueAction("approve", 0)
+                        }
+                        MenuItem {
+                            text: "Record area review from all angles"
+                            visible: editor.use3D && editor.marking
+                            enabled: fixViewport.ready
+                            onTriggered: fixViewport.queueAction("approveAll", 0)
                         }
                     }
                 }
@@ -1284,15 +1229,6 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        Pill {
-                            objectName: "unapproveVisiblePixels"
-                            visible: editor.use3D && editor.marking
-                            enabled: fixViewport.ready
-                            text: "Undo Approval"
-                            background: Rectangle { radius: 14; color: parent.hovered ? "#f6effa" : "#fff"; border.color: "#ded4e7" }
-                            onClicked: fixViewport.queueAction("unapprove", 0)
-                            SoftTip { text: "Remove approval for visible " + editor.material + " pixels"; visible: parent.hovered }
-                        }
                     }
                     Rectangle {
                         visible: studio.texturePainting
@@ -1421,7 +1357,7 @@ ApplicationWindow {
                         }
                         onReviewed: function(count, approved, allAngles) {
                             if (count < 0) return
-                            editor.matchNotice = (approved ? "Approved " : "Unapproved ") + count + (allAngles ? " " : " visible ") + editor.material + " pixels" + (allAngles ? " from all angles." : ".")
+                            editor.matchNotice = (approved ? "Recorded area review for " : "Cleared area review for ") + count + (allAngles ? " " : " visible ") + editor.material + " pixels" + (allAngles ? " from all angles." : ".")
                             matchNoticeTimer.restart()
                         }
                             onFailedChanged: if (failed) editor.viewportFailed = true
@@ -2138,8 +2074,12 @@ ApplicationWindow {
         anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 20; anchors.topMargin: 12; anchors.bottomMargin: 12; spacing: 8
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.preferredHeight: parent.height * (window.wardrobeOpen ? window.mainSplit : 1)
-            Layout.maximumHeight: parent.height * (window.wardrobeOpen ? window.mainSplit : 1)
+            readonly property real stageHeight: window.wardrobeOpen
+                ? Math.min(parent.height * window.mainSplit,
+                           parent.height - tray.Layout.minimumHeight - mainSplitter.Layout.preferredHeight - 2 * parent.spacing)
+                : parent.height
+            Layout.preferredHeight: Math.max(0, stageHeight)
+            Layout.maximumHeight: Layout.preferredHeight
             spacing: 10
             Item {
                 id: stage
@@ -2185,18 +2125,21 @@ ApplicationWindow {
             objectName: "mainSplitter"
             visible: window.wardrobeOpen
             Layout.fillWidth: true
-            Layout.preferredHeight: 10
+            Layout.preferredHeight: 16
             cursorShape: Qt.SplitVCursor
             property real startY: 0
             property real startSplit: 0
             onPressed: function(event) {
                 startY = mapToItem(window.contentItem, event.x, event.y).y
-                startSplit = window.mainSplit
+                startSplit = stage.height / Math.max(1, parent.height)
             }
             onPositionChanged: function(event) {
                 if (!pressed) return
                 const y = mapToItem(window.contentItem, event.x, event.y).y
-                window.mainSplit = Math.max(.45, Math.min(.73, startSplit + (y - startY) / Math.max(1, parent.height)))
+                const maximum = (parent.height - tray.Layout.minimumHeight - height - 2 * parent.spacing)
+                    / Math.max(1, parent.height)
+                const minimum = Math.min(.45, maximum - .08)
+                window.mainSplit = Math.max(minimum, Math.min(maximum, startSplit + (y - startY) / Math.max(1, parent.height)))
                 window.splitWasDragged = true
                 studio.setSplitForMonitor(window.splitMonitorKey, window.mainSplit)
             }

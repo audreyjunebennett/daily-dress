@@ -1037,12 +1037,12 @@ class StudioBridge(QObject):
     def splitForMonitor(self, key):
         values = self.settings.setdefault("monitorSplits", {})
         value = values.get(key) if isinstance(values, dict) else None
-        return float(value) if isinstance(value, (int, float)) and .4 <= value <= .9 else -1.0
+        return float(value) if isinstance(value, (int, float)) and .30 <= value <= .9 else -1.0
 
     @Slot(str, float)
     def setSplitForMonitor(self, key, value):
         if key:
-            self.settings.setdefault("monitorSplits", {})[key] = max(.45, min(.84, float(value)))
+            self.settings.setdefault("monitorSplits", {})[key] = max(.30, min(.89, float(value)))
             self._schedule_save()
 
     @Slot(str)
