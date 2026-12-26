@@ -822,7 +822,7 @@ class StudioBridge(QObject):
     def _preview_request(self, skin, *, editing=False):
         reference = self.reference_skin()
         options = self.options if skin.relative == self._style_relative else clean_style(
-            {"hairEnabled": True, "skinEnabled": True, **(self.picker.style(skin.relative) or {})}
+            {"hairEnabled": bool(reference), "skinEnabled": bool(reference), **(self.picker.style(skin.relative) or {})}
         )
         if not editing and self._favorite_eye_original is not None and skin.relative == self._style_relative:
             options = self._favorite_eye_original["options"]
@@ -1662,7 +1662,7 @@ class StudioBridge(QObject):
             self.endStyleEdit()
             self._style_relative = relative
             saved = self.picker.style(relative)
-            default_matching = {"hairEnabled": True, "skinEnabled": True} if skin else {}
+            default_matching = {"hairEnabled": True, "skinEnabled": True} if skin and self.reference_skin() else {}
             self.options = clean_style({**default_matching, **(saved if isinstance(saved, dict) else {})})
             self._sync_hsl()
             self.styleChanged.emit()
