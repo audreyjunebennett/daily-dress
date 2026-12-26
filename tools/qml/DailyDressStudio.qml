@@ -2036,7 +2036,7 @@ ApplicationWindow {
                         objectName: "gpuPreview"
                         anchors.fill: parent
                         requested: studio.hasSkins
-                        idleAnimation: studio.editorMode === "" && window.visible
+                        idleAnimation: studio.idleAnimations && studio.editorMode === "" && window.visible
                         previewMode: window.viewMode
                         comparePosition: window.comparePosition
                         onReadyChanged: {
@@ -2130,11 +2130,22 @@ ApplicationWindow {
                     SoftTip { text: "Edit skin colors or paint pixels"; visible: parent.hovered }
                 }
                 ArmModelPicker {
+                    id: stageArmPicker
                     objectName: "stageArmModel"
                     visible: studio.hasSkins
                     width: 112
                     anchors.right: parent.right; anchors.top: parent.top
                     anchors.topMargin: 54; anchors.rightMargin: 16
+                }
+                Toggle {
+                    objectName: "idleAnimationsToggle"
+                    visible: gpuPreview.ready
+                    text: "Idle animations"
+                    checked: studio.idleAnimations
+                    anchors.right: stageArmPicker.right
+                    anchors.top: stageArmPicker.bottom
+                    anchors.topMargin: 4
+                    onToggled: studio.setIdleAnimations(checked)
                 }
                 Row {
                     z: 2; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 9

@@ -206,6 +206,7 @@ class StudioBridge(QObject):
     shadingBasesChanged = Signal()
     previewChanged = Signal()
     historyChanged = Signal()
+    idleAnimationsChanged = Signal()
     undoBoundaryRequested = Signal(str, str)
     gameApprovalChanged = Signal()
     styleChanged = Signal()
@@ -1020,6 +1021,17 @@ class StudioBridge(QObject):
     @Property(str, notify=gameApprovalChanged)
     def gameSyncName(self):
         return Path(self.gameSyncProfile).name if self.gameSyncProfile else "Not linked"
+
+    @Property(bool, notify=idleAnimationsChanged)
+    def idleAnimations(self):
+        return self.settings.get("idleAnimations") is True
+
+    @Slot(bool)
+    def setIdleAnimations(self, enabled):
+        if enabled != self.idleAnimations:
+            self.settings["idleAnimations"] = enabled
+            self.idleAnimationsChanged.emit()
+            self._schedule_save()
 
     @Slot(str, result=float)
     def splitForMonitor(self, key):
