@@ -32,11 +32,15 @@ ApplicationWindow {
     property string splitMonitorKey: ""
     property bool allowClose: false
     readonly property string activeWorkspace: studio.editorMode
+    readonly property bool wardrobeAvailable: !activeWorkspace || (activeWorkspace === "pixels" && !studio.samplingColor)
+    property bool wardrobeCollapsed: false
+    property var collapsedWardrobeLocation: null
+    readonly property bool wardrobeOpen: wardrobeAvailable && !wardrobeCollapsed
     property bool assigningCategories: false
     property string assignmentTag: ""
     property bool approveAllAngles: false
     readonly property color assignmentHighlight: "#ecdef8"
-    readonly property bool wardrobeKeysEnabled: !activeWorkspace && !categoryDialog.visible && !skinNameDialog.visible && !undoBoundaryDialog.visible
+    readonly property bool wardrobeKeysEnabled: wardrobeOpen && !studio.texturePainting && !categoryDialog.visible && !skinNameDialog.visible && !undoBoundaryDialog.visible
         && !(activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
     readonly property bool sortingKeysEnabled: studio.hasSkins && wardrobeKeysEnabled
     function monitorKey() {
@@ -71,7 +75,6 @@ ApplicationWindow {
     }
     property var wardrobeBack: []
     property var wardrobeForward: []
-    property var editorReturnLocation: null
     property bool searchingWardrobe: false
     function currentWardrobeLocation() {
         const location = studio.wardrobeLocation()
@@ -118,13 +121,7 @@ ApplicationWindow {
         carousel.forceActiveFocus()
     }
     onActiveWorkspaceChanged: {
-        if (activeWorkspace) {
-            editorReturnLocation = currentWardrobeLocation()
-        } else {
-            const location = editorReturnLocation
-            if (location && location.skin === studio.selectedSkinKey) restoreCarouselOffset(location)
-            Qt.callLater(function() { carousel.forceActiveFocus() })
-        }
+        if (!activeWorkspace && wardrobeOpen) Qt.callLater(function() { carousel.forceActiveFocus() })
     }
     // Explicit light palette: Windows dark-mode defaults otherwise make input
     // text nearly white on our deliberately pale custom field backgrounds.
@@ -256,6 +253,37 @@ ApplicationWindow {
             font.pixelSize: 14; font.weight: pill.active ? Font.DemiBold : Font.Normal
             opacity: pill.enabled ? 1 : .4
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        }
+    }
+    component GameApprovalControls: GridLayout {
+        id: approvalControls
+        property string buttonName: "approveForGame"
+        signal showStyled()
+        columns: 2
+        rowSpacing: 2; columnSpacing: 3
+        visible: studio.hasSkins && studio.selectedStatus !== "remove"
+        Pill {
+            text: "Remove approval"
+            visible: studio.gameApproval !== ""
+            padding: 4; horizontalPadding: 8
+            onClicked: studio.removeGameApproval()
+            SoftTip { text: "Take this look out of game rotation"; visible: parent.hovered }
+        }
+        Pill {
+            objectName: approvalControls.buttonName
+            enabled: !studio.previewBusy && !studio.previewError && studio.gameApproval !== "approved"
+            active: studio.gameApproval === "approved"
+            padding: 6; horizontalPadding: 9
+            text: active ? "Approved for game"
+                  : studio.gameApproval === "changes" ? "Update game look"
+                  : studio.gameApproval === "review" ? "Review and approve" : "Approve for game"
+            onClicked: { approvalControls.showStyled(); studio.approveForGame() }
+            SoftTip {
+                text: studio.gameApproval === "changes"
+                      ? "Unapproved changes · the last approved look stays in rotation"
+                      : "Save the finished Styled look for game rotation"
+                visible: parent.hovered
+            }
         }
     }
     component EditorClose: ToolButton {
@@ -1173,6 +1201,7 @@ ApplicationWindow {
                             atlasGuides: editor.showGuides && !studio.samplingColor ? studio.atlasGuides : []
                             matchTool: !!editor.styleSampleKey || editor.fillActive || editor.effectiveTool === "match" || editor.effectiveTool === "sample"
                             onPaintCell: function(x, y, restore) {
+                                if (!editor.activeFocus) editor.forceActiveFocus()
                                 if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
                                 else if (editor.styleSampleKey) {
                                     if (!restore && studio.sampleStyleColor(x, y, editor.styleSampleKey)) editor.styleSampleKey = ""
@@ -1273,14 +1302,14 @@ ApplicationWindow {
                         ArmModelPicker { objectName: "pixelArmModel"; Layout.preferredWidth: 124 }
                         Pill {
                             objectName: "atlasGuideToggle"
-                            visible: !editor.use3D; text: "Part labels"; horizontalPadding: 8; padding: 6
+                            visible: editor.showAtlas; text: "Part labels"; horizontalPadding: 8; padding: 6
                             active: editor.showGuides
                             onClicked: editor.showGuides = !editor.showGuides
                         }
-                        Pill { visible: !editor.use3D; text: "Pan"; horizontalPadding: 8; padding: 6; active: editor.tool === "pan"; onClicked: editor.tool = active ? "paint" : "pan" }
-                        Pill { visible: !editor.use3D; text: "Select area"; horizontalPadding: 8; padding: 6; active: editor.tool === "select"; onClicked: editor.tool = active ? "paint" : "select" }
+                        Pill { visible: editor.showAtlas; text: "Pan"; horizontalPadding: 8; padding: 6; active: editor.tool === "pan"; onClicked: editor.tool = active ? "paint" : "pan" }
+                        Pill { visible: editor.showAtlas; text: "Select area"; horizontalPadding: 8; padding: 6; active: editor.tool === "select"; onClicked: editor.tool = active ? "paint" : "select" }
                         SoftCombo {
-                            visible: !editor.use3D
+                            visible: editor.showAtlas
                             Layout.preferredWidth: 110
                             model: ["All masks", ...editor.materialNames, "Automatic only", "Texture only"]
                             onActivated: studio.setMaskFilter(["all", ...editor.materialKeys, "auto", "none"][currentIndex])
@@ -1295,7 +1324,7 @@ ApplicationWindow {
                             SoftTip { text: "Make another editable look from this skin"; visible: parent.hovered }
                         }
                         Pill {
-                            visible: !editor.use3D && !studio.texturePainting
+                            visible: editor.showAtlas && editor.marking
                             text: "Revert area"; horizontalPadding: 6; padding: 6
                             enabled: pixels.hasSelection && studio.correctionCount > 0
                             onClicked: { resetCorrections.all = false; resetCorrections.open() }
@@ -1303,169 +1332,185 @@ ApplicationWindow {
                     }
                     Caption { text: studio.texturePainting ? (editor.fillActive ? "Click to fill" : "Left-drag to paint") + " · Middle-click restores original · " + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans") + " · Scroll to zoom" : editor.styleSampleKey ? "Click a pixel to pick its color" : editor.marking ? "Left-drag marks · Middle-click restores automatic · Right-drag rotates" : "Choose colors and shading, or turn on Mark areas to refine the selection."; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 }
-                ScrollView {
-                    id: editorSideScroll
+                ColumnLayout {
+                    Layout.preferredWidth: 176
+                    Layout.fillHeight: true
                     visible: !studio.samplingColor
-                    objectName: "editorBodyParts"
-                    Layout.preferredWidth: 176; Layout.fillHeight: true
-                    clip: true; contentWidth: availableWidth
-                    ColumnLayout {
-                        width: editorSideScroll.availableWidth; spacing: window.height < 760 ? 2 : 4
-                        Caption { text: "LAYERS" }
-                        Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
-                        Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
-                        Row {
-                            visible: studio.texturePainting
-                            spacing: 2
-                            Caption { text: "Paint on"; anchors.verticalCenter: parent.verticalCenter }
-                            Repeater {
-                                model: ["Base", "Outer"]
-                                Pill {
-                                    required property string modelData
-                                    text: modelData
-                                    padding: 5; horizontalPadding: 6
-                                    active: editor.paintLayer === modelData.toLowerCase()
-                                    onClicked: {
-                                        studio.endPixelStroke()
-                                        editor.paintLayer = modelData.toLowerCase()
-                                        if (editor.paintLayer === "base") editor.baseVisible = true
-                                        else editor.outerVisible = true
-                                    }
-                                }
-                            }
+                    spacing: 4
+                    GameApprovalControls {
+                        buttonName: "approveForGameInStyle"
+                        columns: 1
+                        visible: !studio.texturePainting && studio.hasSkins && studio.selectedStatus !== "remove"
+                        onShowStyled: {
+                            editor.compare = false
+                            editor.showTexture = false
+                            editor.markAreas = false
+                            editor.styleSampleKey = ""
                         }
-                        Row {
-                            visible: studio.texturePainting
-                            spacing: 2
-                            Pill {
-                                text: "Recolor"; padding: 5; horizontalPadding: 6
-                                active: !editor.addPixels && editor.effectiveTool !== "erase"
-                                onClicked: { editor.addPixels = false; editor.tool = "paint" }
-                            }
-                            Pill {
-                                text: "Add"; padding: 5; horizontalPadding: 6
-                                active: editor.addPixels && editor.effectiveTool !== "erase"
-                                onClicked: { editor.addPixels = true; editor.tool = "paint" }
-                                SoftTip { text: "Paint opaque pixels, including empty spots"; visible: parent.hovered }
-                            }
-                            Pill {
-                                text: "Eraser"; padding: 5; horizontalPadding: 6
-                                active: editor.effectiveTool === "erase"
-                                onClicked: editor.tool = editor.tool === "erase" ? "paint" : "erase"
-                                SoftTip { text: "Hold E to erase temporarily"; visible: parent.hovered }
-                            }
-                        }
-                        Caption { text: "Body parts" }
-                        Item {
-                            id: partRows
-                            Layout.fillWidth: true
-                            implicitHeight: partColumn.implicitHeight
-                            property bool dragCopies: false
-                            property bool dragAdds: true
-                            property int lastIndex: -1
-                            function visit(index) {
-                                const name = editor.bodyParts[index]
-                                const parts = dragCopies ? editor.copyParts : editor.hiddenParts
-                                if (parts.includes(name) === dragAdds) return
-                                const updated = dragAdds ? [...parts, name] : parts.filter(part => part !== name)
-                                if (dragCopies) editor.copyParts = updated
-                                else editor.hiddenParts = updated
-                            }
-                            Column {
-                                id: partColumn
-                                width: parent.width
+                    }
+                    ScrollView {
+                        id: editorSideScroll
+                        objectName: "editorBodyParts"
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        clip: true; contentWidth: availableWidth
+                        ColumnLayout {
+                            width: editorSideScroll.availableWidth; spacing: window.height < 760 ? 2 : 4
+                            Caption { text: "LAYERS" }
+                            Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
+                            Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
+                            Row {
+                                visible: studio.texturePainting
+                                spacing: 2
+                                Caption { text: "Paint on"; anchors.verticalCenter: parent.verticalCenter }
                                 Repeater {
-                                    id: partRepeater
-                                    model: editor.bodyParts
-                                    Toggle {
+                                    model: ["Base", "Outer"]
+                                    Pill {
                                         required property string modelData
-                                        objectName: "bodyPart" + modelData
-                                        width: partRows.width
                                         text: modelData
-                                        checked: !editor.hiddenParts.includes(modelData)
-                                        opacity: studio.texturePainting && editor.selectingCopyParts ? .65 : 1
-                                        onToggled: editor.hiddenParts = checked ? editor.hiddenParts.filter(part => part !== modelData) : [...editor.hiddenParts, modelData]
-                                        Rectangle {
-                                            anchors.fill: parent; anchors.margins: 1
-                                            color: "transparent"; radius: 7; border.color: "#b04e9b"
-                                            visible: studio.texturePainting && editor.copyParts.includes(parent.modelData)
+                                        padding: 5; horizontalPadding: 6
+                                        active: editor.paintLayer === modelData.toLowerCase()
+                                        onClicked: {
+                                            studio.endPixelStroke()
+                                            editor.paintLayer = modelData.toLowerCase()
+                                            if (editor.paintLayer === "base") editor.baseVisible = true
+                                            else editor.outerVisible = true
                                         }
                                     }
                                 }
                             }
-                            MouseArea {
-                                anchors.fill: parent
-                                // Keep row drags from turning into sidebar scrolling.
-                                preventStealing: true
-                                function indexAt(y) {
-                                    for (let i = 0; i < partRepeater.count; i++) {
-                                        const row = partRepeater.itemAt(i)
-                                        if (y >= row.y && y < row.y + row.height) return i
-                                    }
-                                    return -1
+                            Row {
+                                visible: studio.texturePainting
+                                spacing: 2
+                                Pill {
+                                    text: "Recolor"; padding: 5; horizontalPadding: 6
+                                    active: !editor.addPixels && editor.effectiveTool !== "erase"
+                                    onClicked: { editor.addPixels = false; editor.tool = "paint" }
                                 }
-                                onPressed: function(mouse) {
-                                    const index = indexAt(mouse.y)
-                                    if (index < 0) return
+                                Pill {
+                                    text: "Add"; padding: 5; horizontalPadding: 6
+                                    active: editor.addPixels && editor.effectiveTool !== "erase"
+                                    onClicked: { editor.addPixels = true; editor.tool = "paint" }
+                                    SoftTip { text: "Paint opaque pixels, including empty spots"; visible: parent.hovered }
+                                }
+                                Pill {
+                                    text: "Eraser"; padding: 5; horizontalPadding: 6
+                                    active: editor.effectiveTool === "erase"
+                                    onClicked: editor.tool = editor.tool === "erase" ? "paint" : "erase"
+                                    SoftTip { text: "Hold E to erase temporarily"; visible: parent.hovered }
+                                }
+                            }
+                            Caption { text: "Body parts" }
+                            Item {
+                                id: partRows
+                                Layout.fillWidth: true
+                                implicitHeight: partColumn.implicitHeight
+                                property bool dragCopies: false
+                                property bool dragAdds: true
+                                property int lastIndex: -1
+                                function visit(index) {
                                     const name = editor.bodyParts[index]
-                                    if (studio.texturePainting && ((mouse.modifiers & Qt.ShiftModifier)
-                                            || (editor.selectingCopyParts && !(mouse.modifiers & Qt.ControlModifier)))) {
-                                        editor.selectingCopyParts = true
-                                        partRows.dragCopies = true
-                                        partRows.dragAdds = !editor.copyParts.includes(name)
-                                        partRows.lastIndex = index
-                                        partRows.visit(index)
-                                    } else if (mouse.modifiers & Qt.ControlModifier) {
-                                        const alreadySolo = editor.hiddenParts.length === editor.bodyParts.length - 1
-                                            && !editor.hiddenParts.includes(name)
-                                        editor.hiddenParts = alreadySolo ? [] : editor.bodyParts.filter(part => part !== name)
-                                    } else {
-                                        partRows.dragCopies = false
-                                        partRows.dragAdds = !editor.hiddenParts.includes(name)
-                                        partRows.lastIndex = index
-                                        partRows.visit(index)
+                                    const parts = dragCopies ? editor.copyParts : editor.hiddenParts
+                                    if (parts.includes(name) === dragAdds) return
+                                    const updated = dragAdds ? [...parts, name] : parts.filter(part => part !== name)
+                                    if (dragCopies) editor.copyParts = updated
+                                    else editor.hiddenParts = updated
+                                }
+                                Column {
+                                    id: partColumn
+                                    width: parent.width
+                                    Repeater {
+                                        id: partRepeater
+                                        model: editor.bodyParts
+                                        Toggle {
+                                            required property string modelData
+                                            objectName: "bodyPart" + modelData
+                                            width: partRows.width
+                                            text: modelData
+                                            checked: !editor.hiddenParts.includes(modelData)
+                                            opacity: studio.texturePainting && editor.selectingCopyParts ? .65 : 1
+                                            onToggled: editor.hiddenParts = checked ? editor.hiddenParts.filter(part => part !== modelData) : [...editor.hiddenParts, modelData]
+                                            Rectangle {
+                                                anchors.fill: parent; anchors.margins: 1
+                                                color: "transparent"; radius: 7; border.color: "#b04e9b"
+                                                visible: studio.texturePainting && editor.copyParts.includes(parent.modelData)
+                                            }
+                                        }
                                     }
                                 }
-                                onPositionChanged: function(mouse) {
-                                    if (!pressed || partRows.lastIndex < 0) return
-                                    const index = indexAt(mouse.y)
-                                    if (index < 0 || index === partRows.lastIndex) return
-                                    const step = index > partRows.lastIndex ? 1 : -1
-                                    for (let i = partRows.lastIndex + step; i !== index + step; i += step)
-                                        partRows.visit(i)
-                                    partRows.lastIndex = index
+                                MouseArea {
+                                    anchors.fill: parent
+                                    // Keep row drags from turning into sidebar scrolling.
+                                    preventStealing: true
+                                    function indexAt(y) {
+                                        for (let i = 0; i < partRepeater.count; i++) {
+                                            const row = partRepeater.itemAt(i)
+                                            if (y >= row.y && y < row.y + row.height) return i
+                                        }
+                                        return -1
+                                    }
+                                    onPressed: function(mouse) {
+                                        const index = indexAt(mouse.y)
+                                        if (index < 0) return
+                                        const name = editor.bodyParts[index]
+                                        if (studio.texturePainting && ((mouse.modifiers & Qt.ShiftModifier)
+                                                || (editor.selectingCopyParts && !(mouse.modifiers & Qt.ControlModifier)))) {
+                                            editor.selectingCopyParts = true
+                                            partRows.dragCopies = true
+                                            partRows.dragAdds = !editor.copyParts.includes(name)
+                                            partRows.lastIndex = index
+                                            partRows.visit(index)
+                                        } else if (mouse.modifiers & Qt.ControlModifier) {
+                                            const alreadySolo = editor.hiddenParts.length === editor.bodyParts.length - 1
+                                                && !editor.hiddenParts.includes(name)
+                                            editor.hiddenParts = alreadySolo ? [] : editor.bodyParts.filter(part => part !== name)
+                                        } else {
+                                            partRows.dragCopies = false
+                                            partRows.dragAdds = !editor.hiddenParts.includes(name)
+                                            partRows.lastIndex = index
+                                            partRows.visit(index)
+                                        }
+                                    }
+                                    onPositionChanged: function(mouse) {
+                                        if (!pressed || partRows.lastIndex < 0) return
+                                        const index = indexAt(mouse.y)
+                                        if (index < 0 || index === partRows.lastIndex) return
+                                        const step = index > partRows.lastIndex ? 1 : -1
+                                        for (let i = partRows.lastIndex + step; i !== index + step; i += step)
+                                            partRows.visit(i)
+                                        partRows.lastIndex = index
+                                    }
+                                    onReleased: partRows.lastIndex = -1
+                                    onCanceled: partRows.lastIndex = -1
                                 }
-                                onReleased: partRows.lastIndex = -1
-                                onCanceled: partRows.lastIndex = -1
                             }
-                        }
-                        Pill {
-                            visible: studio.texturePainting
-                            text: editor.selectingCopyParts ? "Done selecting" : "Select parts to copy"
-                            verticalPadding: 4
-                            active: editor.selectingCopyParts
-                            onClicked: editor.selectingCopyParts = !editor.selectingCopyParts
-                        }
-                        Pill {
-                            visible: studio.texturePainting && editor.copyParts.length > 0
-                            text: "Copy selected parts"
-                            verticalPadding: 4
-                            onClicked: {
-                                editor.copyStatus = studio.copyTextureParts(editor.copyParts)
-                                editor.selectingCopyParts = false
+                            Pill {
+                                visible: studio.texturePainting
+                                text: editor.selectingCopyParts ? "Done selecting" : "Select parts to copy"
+                                verticalPadding: 4
+                                active: editor.selectingCopyParts
+                                onClicked: editor.selectingCopyParts = !editor.selectingCopyParts
                             }
-                        }
-                        Pill {
-                            visible: studio.texturePainting && studio.copiedTexturePartCount > 0
-                            text: "Paste parts (" + studio.copiedTexturePartCount + ")"
-                            verticalPadding: 4
-                            onClicked: editor.copyStatus = studio.pasteTextureParts()
-                        }
-                        Caption {
-                            visible: studio.texturePainting && !!editor.copyStatus
-                            text: editor.copyStatus
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
+                            Pill {
+                                visible: studio.texturePainting && editor.copyParts.length > 0
+                                text: "Copy selected parts"
+                                verticalPadding: 4
+                                onClicked: {
+                                    editor.copyStatus = studio.copyTextureParts(editor.copyParts)
+                                    editor.selectingCopyParts = false
+                                }
+                            }
+                            Pill {
+                                visible: studio.texturePainting && studio.copiedTexturePartCount > 0
+                                text: "Paste parts (" + studio.copiedTexturePartCount + ")"
+                                verticalPadding: 4
+                                onClicked: editor.copyStatus = studio.pasteTextureParts()
+                            }
+                            Caption {
+                                visible: studio.texturePainting && !!editor.copyStatus
+                                text: editor.copyStatus
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                            }
                         }
                     }
                 }
@@ -1817,7 +1862,7 @@ ApplicationWindow {
     Connections {
         target: studio
         function syncCarousel() {
-            if (studio.editorMode === "" && carousel.currentIndex !== studio.selectedIndex)
+            if (window.wardrobeAvailable && carousel.currentIndex !== studio.selectedIndex)
                 carousel.currentIndex = studio.selectedIndex
         }
         function onSelectionChanged() { Qt.callLater(syncCarousel) }
@@ -1872,8 +1917,25 @@ ApplicationWindow {
             }
             Item { Layout.fillWidth: true }
             Caption { text: studio.statusText; color: "#4b826b" }
-            Pill { objectName: "studioUndo"; text: "Undo"; enabled: studio.canUndo; onClicked: window.stepHistory(true); SoftTip { text: window.activeWorkspace ? "Ctrl+Z" : "3 or Ctrl+Z"; visible: parent.hovered } }
+            Pill { objectName: "studioUndo"; text: "Undo"; enabled: studio.canUndo; onClicked: window.stepHistory(true); SoftTip { text: window.wardrobeOpen && !studio.texturePainting ? "3 or Ctrl+Z" : "Ctrl+Z"; visible: parent.hovered } }
             Pill { objectName: "studioRedo"; text: "Redo"; enabled: studio.canRedo; onClicked: window.stepHistory(false); SoftTip { text: "Ctrl+Y"; visible: parent.hovered } }
+            Pill {
+                objectName: "toggleWardrobeDock"
+                visible: window.wardrobeAvailable
+                text: window.wardrobeCollapsed ? "Show wardrobe" : "Hide wardrobe"
+                horizontalPadding: 8
+                onClicked: {
+                    const location = window.currentWardrobeLocation()
+                    window.wardrobeCollapsed = !window.wardrobeCollapsed
+                    if (window.wardrobeCollapsed) {
+                        window.collapsedWardrobeLocation = location
+                        if (workspaceLoader.item) workspaceLoader.item.forceActiveFocus()
+                    } else if (window.collapsedWardrobeLocation
+                               && window.collapsedWardrobeLocation.skin === studio.selectedSkinKey) {
+                        window.restoreCarouselOffset(window.collapsedWardrobeLocation)
+                    }
+                }
+            }
             Pill { text: window.inspectorOpen ? "Hide inspector" : "Inspector"; visible: !window.activeWorkspace; onClicked: window.inspectorOpen = !window.inspectorOpen }
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: window.line }
@@ -1883,8 +1945,8 @@ ApplicationWindow {
         anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 20; anchors.topMargin: 12; anchors.bottomMargin: 12; spacing: 8
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.preferredHeight: parent.height * (window.activeWorkspace ? 1 : window.mainSplit)
-            Layout.maximumHeight: parent.height * (window.activeWorkspace ? 1 : window.mainSplit)
+            Layout.preferredHeight: parent.height * (window.wardrobeOpen ? window.mainSplit : 1)
+            Layout.maximumHeight: parent.height * (window.wardrobeOpen ? window.mainSplit : 1)
             spacing: 10
             Item {
                 id: stage
@@ -2085,35 +2147,11 @@ ApplicationWindow {
                         }
                     }
                 }
-                Column {
-                    visible: studio.hasSkins && studio.selectedStatus !== "remove"
+                GameApprovalControls {
+                    columns: 1
                     anchors.right: parent.right; anchors.rightMargin: 18
                     anchors.bottom: parent.bottom; anchors.bottomMargin: 9
-                    spacing: 2
-                    Pill {
-                        text: "Remove approval"
-                        visible: studio.gameApproval !== ""
-                        anchors.right: parent.right
-                        padding: 4; horizontalPadding: 8
-                        onClicked: studio.removeGameApproval()
-                        SoftTip { text: "Take this look out of game rotation"; visible: parent.hovered }
-                    }
-                    Pill {
-                        objectName: "approveForGame"
-                        anchors.right: parent.right
-                        enabled: !studio.previewBusy && !studio.previewError && studio.gameApproval !== "approved"
-                        active: studio.gameApproval === "approved"
-                        text: active ? "Approved for game"
-                              : studio.gameApproval === "changes" ? "Update game look"
-                              : studio.gameApproval === "review" ? "Review and approve" : "Approve for game"
-                        onClicked: { window.viewMode = "Styled"; studio.approveForGame() }
-                        SoftTip {
-                            text: studio.gameApproval === "changes"
-                                  ? "Unapproved changes · the last approved look stays in rotation"
-                                  : "Save the finished Styled look for game rotation"
-                            visible: parent.hovered
-                        }
-                    }
+                    onShowStyled: window.viewMode = "Styled"
                 }
                 Caption {
                     z: 2; anchors.right: parent.right; anchors.rightMargin: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 19
@@ -2189,7 +2227,7 @@ ApplicationWindow {
         MouseArea {
             id: mainSplitter
             objectName: "mainSplitter"
-            visible: !window.activeWorkspace
+            visible: window.wardrobeOpen
             Layout.fillWidth: true
             Layout.preferredHeight: 10
             cursorShape: Qt.SplitVCursor
@@ -2214,7 +2252,7 @@ ApplicationWindow {
         Rectangle {
             id: tray
             objectName: "wardrobeTray"
-            visible: !window.activeWorkspace
+            visible: window.wardrobeOpen
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 194
             color: "#fffdfb"; radius: 24; border.color: window.line
             ColumnLayout {
@@ -2408,7 +2446,7 @@ ApplicationWindow {
                             required property var modelData
                             text: (studio.reviewMode ? modelData[2] + " · " : "") + modelData[0]
                             active: studio.selectedStatus === modelData[1]
-                            enabled: studio.hasSkins && !window.activeWorkspace
+                            enabled: studio.hasSkins && window.wardrobeAvailable
                             onClicked: { window.sortSkin(modelData[1]); carousel.forceActiveFocus() }
                             SoftTip { text: (modelData[1] === "remove" && parent.active ? "Click again to restore · " : "") + "Shortcut: " + modelData[2]; visible: parent.hovered }
                         }
@@ -2416,7 +2454,7 @@ ApplicationWindow {
                     Pill {
                         text: "Unsort"; horizontalPadding: 8
                         visible: !studio.reviewMode && studio.hasSkins && studio.selectedStatus !== "unsorted"
-                        enabled: !window.activeWorkspace
+                        enabled: window.wardrobeAvailable
                         onClicked: { window.sortSkin("unsorted"); carousel.forceActiveFocus() }
                         SoftTip { text: "Clear this decision"; visible: parent.hovered }
                     }

@@ -744,6 +744,7 @@ class StudioBridge(QObject):
 
     def apply_filters(self, *, preferred=None, fallback=None, advance_after=None, changed_relative=None, keep_pixels=False):
         self.endPixelStroke()
+        keep_pixels = keep_pixels or self._browsing_in_pixel_editor()
         selected = self.current_skin()
         previous = self.current_visible_index if fallback is None else fallback
         self.visible_indexes = []
@@ -760,6 +761,10 @@ class StudioBridge(QObject):
                 self._matches_browsing(skin, details) or skin.relative == self._held_relative)
             if show:
                 self.visible_indexes.append(index)
+        if keep_pixels and selected and not self.visible_indexes:
+            # Keep the open skin available while a search has no matches.
+            self._held_relative = selected.relative
+            self.visible_indexes.append(self.all_skins.index(selected))
         self._review_remaining = remaining
         if advance_after is not None and self.visible_indexes:
             self.current_visible_index = bisect_right(self.visible_indexes, advance_after) % len(self.visible_indexes)
@@ -918,15 +923,18 @@ class StudioBridge(QObject):
         except (OSError, ValueError):
             return "changes"
 
+    def _can_approve_in_current_view(self):
+        return not self._editor_mode or (self._browsing_in_pixel_editor() and not self.texturePainting)
+
     @Property(str, notify=gameApprovalChanged)
     def gameApproval(self):
         skin = self.current_skin()
-        return self._game_approval(skin) if skin and not self._editor_mode else ""
+        return self._game_approval(skin) if skin and self._can_approve_in_current_view() else ""
 
     @Slot()
     def approveForGame(self):
         skin = self.current_skin()
-        if (not skin or self._editor_mode or self.previewBusy or self._render_error
+        if (not skin or not self._can_approve_in_current_view() or self.previewBusy or self._render_error
                 or self.picker.get(skin.relative)["status"] == "remove"):
             return
         try:
@@ -943,7 +951,7 @@ class StudioBridge(QObject):
     @Slot()
     def removeGameApproval(self):
         skin = self.current_skin()
-        if skin and not self._editor_mode:
+        if skin and self._can_approve_in_current_view():
             self._set_game_approval(skin.relative, None)
 
     def _set_game_approval(self, relative, digest):
@@ -1242,7 +1250,10 @@ class StudioBridge(QObject):
 
     @Slot(int)
     def selectVisible(self, index):
-        self._select_visible(index)
+        self._select_visible(index, keep_pixels=self._browsing_in_pixel_editor())
+
+    def _browsing_in_pixel_editor(self):
+        return self._editor_mode == "pixels" and not self.samplingColor
 
     @Slot(int)
     def navigatePixels(self, step):
