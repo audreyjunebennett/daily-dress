@@ -1028,7 +1028,7 @@ class StudioBridge(QObject):
 
     @Property(bool, notify=idleAnimationsChanged)
     def idleAnimations(self):
-        return self.settings.get("idleAnimations") is True
+        return self.settings.get("idleAnimations", True) is True
 
     @Slot(bool)
     def setIdleAnimations(self, enabled):
