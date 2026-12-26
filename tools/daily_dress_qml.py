@@ -2842,6 +2842,7 @@ class StudioBridge(QObject):
             if name == "eyesEnabled" and enabled and not self.hasEyeReference:
                 return
             if name == "hairEnabled" and enabled and not self.styleOptions["hairTargetAvailable"]:
+                self._change_style(hairEnabled=True, hairMode="custom")
                 return
             if name == "skinEnabled" and enabled and not self.styleOptions["skinTargetAvailable"]:
                 return

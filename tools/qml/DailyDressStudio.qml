@@ -506,7 +506,7 @@ ApplicationWindow {
         Toggle {
             text: tint.applyLabel
             checked: tint.hasTarget && (studio.styleOptions[tint.enabledKey] || false)
-            enabled: studio.hasSkins && tint.hasTarget
+            enabled: studio.hasSkins && (tint.material === "hair" || tint.hasTarget)
             onToggled: studio.setStyleToggle(tint.enabledKey, checked)
         }
         Caption {
