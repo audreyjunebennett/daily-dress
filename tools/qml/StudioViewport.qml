@@ -17,6 +17,7 @@ WebEngineView {
     property string layerMode: "visible"
     property string hiddenParts: ""
     property bool matchingColor: false
+    property string styleSampleKey: ""
     signal colorMatched(int count)
     signal reviewed(int count, bool approved, bool allAngles)
     property bool ready: false
@@ -109,7 +110,7 @@ WebEngineView {
         }
         function reportZoom(zoom) { surface.viewZoom = zoom }
         function paint(token, cells, restore, mode) {
-            if (surface.editing && surface.painting && surface.ready)
+            if (surface.editing && surface.painting && surface.ready && !surface.styleSampleKey)
                 studio.paintViewportCells(token, cells, surface.material, restore, mode)
         }
         function fill(token, x, y, layer, mode, wrap) {
@@ -119,7 +120,9 @@ WebEngineView {
         function matchColor(token, x, y, original) {
             if (!surface.matchingColor || !surface.painting || !surface.ready || !studio.acceptsViewportEdits(token))
                 return
-            if (studio.texturePainting)
+            if (surface.styleSampleKey)
+                surface.colorMatched(studio.sampleStyleColor(x, y, surface.styleSampleKey) ? 0 : -1)
+            else if (studio.texturePainting)
                 surface.colorMatched(studio.sampleTextureColor(x, y, original) ? 0 : -1)
             else
                 surface.colorMatched(studio.matchPixelColor(x, y, surface.material))

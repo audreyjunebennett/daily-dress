@@ -1602,6 +1602,18 @@ class StudioBridge(QObject):
         ][:8]
         self.editorChanged.emit()
 
+    @Slot(int, int, str, result=bool)
+    def sampleStyleColor(self, x, y, key):
+        if (self._editor_mode != "pixels" or self.texturePainting or self._editor_texture is None
+                or key not in ("hairColor", "skinColor", "outfitColor", "accessoryColor")
+                or not (0 <= x < 64 and 0 <= y < 64)):
+            return False
+        r, g, b, alpha = self._editor_texture.getpixel((x, y))
+        if alpha < 48:
+            return False
+        self.setColor(key, f"#{r:02X}{g:02X}{b:02X}")
+        return True
+
     @Slot(int, int, bool, result=bool)
     def sampleTextureColor(self, x, y, original):
         if not self.texturePainting or not (0 <= x < 64 and 0 <= y < 64):

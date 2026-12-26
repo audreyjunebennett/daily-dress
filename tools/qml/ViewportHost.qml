@@ -16,6 +16,7 @@ Item {
     property string layerMode: "visible"
     property string hiddenParts: ""
     property bool matchingColor: false
+    property string styleSampleKey: ""
     signal colorMatched(int count)
     signal reviewed(int count, bool approved, bool allAngles)
     readonly property bool ready: loader.item ? loader.item.ready : false
@@ -54,6 +55,7 @@ Item {
             item.material = Qt.binding(function() { return host.material })
             item.layerMode = Qt.binding(function() { return host.layerMode })
             item.hiddenParts = Qt.binding(function() { return host.hiddenParts })
+            item.styleSampleKey = Qt.binding(function() { return host.styleSampleKey })
             item.matchingColor = Qt.binding(function() { return host.matchingColor })
             item.colorMatched.connect(function(count) { host.colorMatched(count) })
             item.reviewed.connect(function(count, approved, allAngles) { host.reviewed(count, approved, allAngles) })
