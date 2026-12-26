@@ -563,7 +563,7 @@ ApplicationWindow {
             background: Rectangle { radius: 10; color: parent.hovered ? "#f6f1fa" : "#fff"; border.color: "#ded4e7" }
             contentItem: Row {
                 spacing: 5
-                Image { source: "icons/palette.svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
+                Image { source: "icons/swatch-" + tint.material + ".svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
                 LabelText { text: savedSwatchButton.text; anchors.verticalCenter: parent.verticalCenter }
             }
             onClicked: savedSwatchesMenu.open()
