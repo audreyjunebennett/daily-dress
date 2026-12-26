@@ -2053,16 +2053,38 @@ ApplicationWindow {
                 onClicked: workspaceLoader.item.resetAllFixes()
             }
             RowLayout {
+                id: paintSaveControls
                 visible: window.activeWorkspace && studio.texturePainting
                 Layout.alignment: Qt.AlignHCenter
+                readonly property bool shortcutsEnabled: visible && workspaceLoader.item
+                    && !workspaceLoader.item.modalOpen && !undoBoundaryDialog.visible
+                    && !closeDraftDialog.visible && !categoryDialog.visible
                 Pill {
+                    id: savePaint
                     text: "Save"
                     visible: studio.canSavePaintInPlace
                     enabled: studio.hasTextureDraft
                     active: true
                     onClicked: overwritePaintDialog.start()
+                    Shortcut {
+                        sequence: "Ctrl+S"
+                        enabled: paintSaveControls.shortcutsEnabled && savePaint.visible && savePaint.enabled
+                        autoRepeat: false
+                        onActivated: savePaint.click()
+                    }
                 }
-                Pill { text: "Save as new skin"; enabled: studio.hasTextureDraft; onClicked: skinNameDialog.start("paint") }
+                Pill {
+                    id: savePaintAs
+                    text: "Save as new skin"
+                    enabled: studio.hasTextureDraft
+                    onClicked: skinNameDialog.start("paint")
+                    Shortcut {
+                        sequence: "Ctrl+Shift+S"
+                        enabled: paintSaveControls.shortcutsEnabled && savePaintAs.enabled
+                        autoRepeat: false
+                        onActivated: savePaintAs.click()
+                    }
+                }
                 Pill { text: "Revert to original"; enabled: studio.hasTextureDraft; onClicked: studio.revertTextureDraft() }
             }
             Item { Layout.fillWidth: true }
