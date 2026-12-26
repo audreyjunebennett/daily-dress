@@ -288,18 +288,21 @@ ApplicationWindow {
         id: historyButton
         Layout.preferredWidth: 32
         Layout.preferredHeight: 32
+        property bool back: false
         padding: 0
         background: Rectangle {
             radius: width / 2
             color: historyButton.down ? "#dcd0ee" : historyButton.hovered ? "#eee5f8" : "#f7f2fa"
             border.color: historyButton.visualFocus ? window.accent : "#dbcee7"
         }
-        contentItem: Text {
-            text: historyButton.text
-            color: historyButton.enabled ? "#61428e" : "#867493"
-            font.pixelSize: 22
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
+        contentItem: Item {
+            Image {
+                anchors.centerIn: parent
+                width: 22; height: 22
+                source: "icons/wardrobe-arrow.svg"
+                rotation: historyButton.back ? 180 : 0
+                opacity: historyButton.enabled ? 1 : .52
+            }
         }
     }
     component GameApprovalControls: GridLayout {
@@ -2221,14 +2224,13 @@ ApplicationWindow {
                     Layout.minimumHeight: 49; Layout.maximumHeight: 49
                     spacing: 8
                     WardrobeHistoryButton {
-                        text: "←"
+                        back: true
                         enabled: !studio.reviewMode && window.wardrobeBack.length > 0
                         Accessible.name: "Back in wardrobe"
                         onClicked: window.navigateWardrobe(true)
                         SoftTip { text: "Back to previous wardrobe view"; visible: parent.hovered }
                     }
                     WardrobeHistoryButton {
-                        text: "→"
                         enabled: !studio.reviewMode && window.wardrobeForward.length > 0
                         Accessible.name: "Forward in wardrobe"
                         onClicked: window.navigateWardrobe(false)
