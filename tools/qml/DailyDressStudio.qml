@@ -972,9 +972,10 @@ ApplicationWindow {
                         }
                     }
                 }
-                RowLayout {
+                GridLayout {
                     id: topEditorTools
-                    parent: studio.texturePainting ? paintToolRow : editorHeader
+                    columns: studio.texturePainting ? 1 : 8
+                    parent: studio.texturePainting ? paintToolRail : editorHeader
                     visible: !studio.samplingColor
                     Pill {
                         id: matchButton
@@ -1096,10 +1097,9 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
                 Item {
-                    id: paintViewControls
-                    visible: studio.texturePainting && !studio.samplingColor
-                    Layout.preferredWidth: previewTools.implicitWidth
-                    Layout.preferredHeight: previewTools.implicitHeight
+                    id: editorZoomSlot
+                    Layout.preferredWidth: editorZoomGroup.implicitWidth
+                    Layout.preferredHeight: editorZoomGroup.implicitHeight
                 }
                 Pill {
                     visible: studio.samplingTarget === "hair color" || studio.samplingTarget === "skin tone"
@@ -1219,64 +1219,21 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 5
                     readonly property bool expandedPreview: editor.use3D && !editor.styleSampleKey && width >= 650
-                    readonly property bool overlayPaintToolbar: expandedPreview && width >= 900
-                    ColumnLayout {
-                        id: paintToolbar
-                        parent: previewFrame
-                        visible: studio.texturePainting && !studio.samplingColor
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        z: 3
-                        spacing: 4
-                        RowLayout { id: paintToolRow }
-                        Rectangle {
-                            visible: studio.texturePainting
-                            Layout.alignment: Qt.AlignLeft
-                            readonly property int swatchSlots: Math.max(studio.textureSkinColors.length,
-                                                                         studio.textureRecentColors.length)
-                            implicitWidth: paletteToggle.implicitWidth + 12 + swatchSlots * 28
-                            implicitHeight: Math.max(paletteToggle.implicitHeight, 24) + 8
-                            radius: 13; color: "#eae1f3"
-                            RowLayout {
-                                anchors.fill: parent; anchors.margins: 4
-                                anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 4
-                                Rectangle {
-                                    id: paletteToggle
-                                    implicitWidth: paletteModes.implicitWidth + 6
-                                    implicitHeight: paletteModes.implicitHeight + 4
-                                    radius: height / 2; color: "#e1d5ee"
-                                    Row {
-                                        id: paletteModes
-                                        anchors.centerIn: parent
-                                        Pill { objectName: "textureSkinPalette"; text: "Skin"; active: !editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = false }
-                                        Pill { objectName: "textureRecentPalette"; text: "Recent"; active: editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = true }
-                                    }
-                                }
-                                Repeater {
-                                    model: editor.showRecentPaintColors ? studio.textureRecentColors : studio.textureSkinColors
-                                    delegate: ToolButton {
-                                        required property string modelData
-                                        objectName: "textureSwatch-" + modelData
-                                        implicitWidth: 24; implicitHeight: 24
-                                        Accessible.name: "Paint with " + modelData
-                                        onClicked: { studio.setTextureColor(modelData); editor.tool = "paint" }
-                                        background: Rectangle { radius: 6; color: parent.modelData; border.color: studio.textureColor === parent.modelData ? window.accent : "#30000000" }
-                                    }
-                                }
-                                Item { Layout.fillWidth: true }
-                            }
-                        }
-                    }
                     Item {
                         id: previewFrame
                         Layout.fillWidth: true; Layout.fillHeight: true
                         RowLayout {
                             anchors.fill: parent
-                            anchors.topMargin: studio.texturePainting && !editorControlsColumn.overlayPaintToolbar
-                                ? paintToolbar.height + 5
-                                : editor.showAtlas && !studio.texturePainting ? previewTools.height + 5
-                                : editorControlsColumn.expandedPreview && !studio.texturePainting ? -28 : 0
+                            anchors.topMargin: editorControlsColumn.expandedPreview ? -18 : 0
                             anchors.bottomMargin: editorControlsColumn.expandedPreview ? -styleFooter.height - 5 : 0
+                            Item {
+                                id: paintToolRail
+                                visible: studio.texturePainting && !studio.samplingColor
+                                Layout.preferredWidth: topEditorTools.implicitWidth
+                                Layout.fillHeight: true
+                                Layout.topMargin: (editorControlsColumn.expandedPreview ? 18 : 0)
+                                    + (compareButton.visible ? compareButton.height + 5 : 0)
+                            }
                             PixelCanvas {
                                 id: pixels
                                 rightDragPans: true
@@ -1386,15 +1343,53 @@ ApplicationWindow {
                                 onNavigate: editor.navigate(1)
                             }
 
+                            Rectangle {
+                                visible: studio.texturePainting
+                                Layout.topMargin: editorControlsColumn.expandedPreview ? 18 : 0
+                                Layout.alignment: Qt.AlignTop
+                                readonly property int swatchSlots: Math.max(studio.textureSkinColors.length,
+                                                                             studio.textureRecentColors.length)
+                                implicitWidth: paletteToggle.implicitWidth + 12
+                                implicitHeight: paletteToggle.implicitHeight + Math.ceil(swatchSlots / 2) * 28 + 8
+                                radius: 13; color: "#eae1f3"
+                                GridLayout {
+                                    columns: 2
+                                    anchors.fill: parent; anchors.margins: 4
+                                    anchors.leftMargin: 6; anchors.rightMargin: 6; rowSpacing: 4; columnSpacing: 4
+                                    Rectangle {
+                                        id: paletteToggle
+                                        Layout.columnSpan: 2
+                                        Layout.alignment: Qt.AlignHCenter
+                                        implicitWidth: paletteModes.implicitWidth + 6
+                                        implicitHeight: paletteModes.implicitHeight + 4
+                                        radius: height / 2; color: "#e1d5ee"
+                                        Row {
+                                            id: paletteModes
+                                            anchors.centerIn: parent
+                                            Pill { objectName: "textureSkinPalette"; text: "Skin"; active: !editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = false }
+                                            Pill { objectName: "textureRecentPalette"; text: "Recent"; active: editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = true }
+                                        }
+                                    }
+                                    Repeater {
+                                        model: editor.showRecentPaintColors ? studio.textureRecentColors : studio.textureSkinColors
+                                        delegate: ToolButton {
+                                            required property string modelData
+                                            objectName: "textureSwatch-" + modelData
+                                            Layout.alignment: Qt.AlignHCenter
+                                            implicitWidth: 24; implicitHeight: 24
+                                            Accessible.name: "Paint with " + modelData
+                                            onClicked: { studio.setTextureColor(modelData); editor.tool = "paint" }
+                                            background: Rectangle { radius: 6; color: parent.modelData; border.color: studio.textureColor === parent.modelData ? window.accent : "#30000000" }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        RowLayout {
-                            id: previewTools
-                            parent: paintViewControls.visible ? paintViewControls : previewFrame
+                        Item {
+                            anchors.fill: parent
                             z: 2
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            anchors.right: parent.right
                             Pill {
+                                id: compareButton
                                 objectName: "editorCompare"
                                 visible: editor.use3D || !editor.showAtlas
                                 text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
@@ -1406,9 +1401,13 @@ ApplicationWindow {
                                 onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
                                 SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
                             }
-                            Item { visible: !paintViewControls.visible; Layout.fillWidth: true }
                             Rectangle {
+                                id: editorZoomGroup
                                 objectName: "editorZoomGroup"
+                                parent: editorZoomSlot
+                                anchors.centerIn: parent
+                                width: implicitWidth
+                                height: implicitHeight
                                 implicitWidth: zoomButtons.implicitWidth + 6
                                 implicitHeight: zoomButtons.implicitHeight + 4
                                 radius: height / 2
@@ -1444,37 +1443,46 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         RowLayout {
                             Layout.fillWidth: true
-                                visible: !studio.samplingColor
+                            visible: !studio.samplingColor
                             spacing: 3
-                            ArmModelPicker { objectName: "pixelArmModel"; Layout.preferredWidth: 124 }
-                            Pill {
-                                objectName: "fixPixels3D"
-                                visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
-                                text: editor.use3D ? "Show 2D Texture" : "Show 3D"
-                                active: !editor.use3D
-                                padding: 6; horizontalPadding: 9
-                                background: Rectangle {
-                                    radius: height / 2
-                                    color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
-                                    border.color: parent.visualFocus ? window.accent : "#ded4e7"
+                            ColumnLayout {
+                                spacing: 3
+                                Pill {
+                                    objectName: "fixPixels3D"
+                                    visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
+                                    text: editor.use3D ? "Show 2D Texture" : "Show 3D"
+                                    active: !editor.use3D
+                                    padding: 6; horizontalPadding: 9
+                                    background: Rectangle {
+                                        radius: height / 2
+                                        color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
+                                        border.color: parent.visualFocus ? window.accent : "#ded4e7"
+                                    }
+                                    onClicked: {
+                                        studio.endPixelStroke()
+                                        if (editor.tool !== "match") editor.tool = "paint"
+                                        editor.showTexture = editor.use3D
+                                    }
                                 }
-                                onClicked: {
-                                    studio.endPixelStroke()
-                                    if (editor.tool !== "match") editor.tool = "paint"
-                                    editor.showTexture = editor.use3D
-                                }
+                                ArmModelPicker { objectName: "pixelArmModel"; Layout.preferredWidth: 124 }
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: !studio.texturePainting && !studio.samplingColor
+                            Caption {
+                                visible: !editor.styleSampleKey && !editor.marking
+                                text: "Choose colors and shading.\nUse Mark areas to refine the selection."
                             }
                             Item { Layout.fillWidth: true }
                             Caption {
                                 objectName: "editorCorrectionCount"
-                                visible: !studio.texturePainting && studio.correctionCount > 0
+                                Layout.alignment: Qt.AlignBottom
+                                visible: studio.correctionCount > 0
                                 text: studio.correctionCount + " corrected"
                                 color: "#9d91ad"
                             }
-                        }
-                        Caption {
-                            visible: !studio.texturePainting && !editor.styleSampleKey && !editor.marking && !studio.samplingColor
-                            text: "Choose colors and shading.\nUse Mark areas to refine the selection."
                         }
                         Caption {
                             visible: studio.texturePainting || !!editor.styleSampleKey || editor.marking

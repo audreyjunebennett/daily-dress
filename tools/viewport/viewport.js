@@ -197,7 +197,7 @@ function start(host) {
         if (!w || !h || !packet) return;
         if (w !== lastWidth || h !== lastHeight) {
             lastWidth = w; lastHeight = h;
-            const halfHeight = Math.max(18.5, 9 / aspect());
+            const halfHeight = Math.max(18.5, 12 / aspect());
             camera.top = halfHeight;
             camera.bottom = -halfHeight;
             camera.left = -halfHeight * aspect();
@@ -459,9 +459,8 @@ function start(host) {
         if (action === "zoom" || action === "fit") {
             clearHover();
             if (action === "fit") {
-                camera.position.sub(controls.target).add(new THREE.Vector3(0, 16, 0));
                 controls.target.set(0, 16, 0);
-                controls.update();
+                pose(host.yaw);
             }
             setZoom(action === "fit" ? 1 : camera.zoom * button);
             return;
