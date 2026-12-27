@@ -840,6 +840,7 @@ ApplicationWindow {
             Timer { id: matchNoticeTimer; interval: 4500; onTriggered: editor.matchNotice = "" }
             spacing: 3
             RowLayout {
+                z: 2
                 Layout.fillWidth: true
                 Layout.rightMargin: 28
                 LabelText {
@@ -1214,6 +1215,8 @@ ApplicationWindow {
                     id: editorControlsColumn
                     Layout.fillWidth: true
                     spacing: 5
+                    readonly property bool expandedPreview: editor.use3D && !studio.texturePainting
+                        && !editor.markAreas && !editor.styleSampleKey && width >= 650
                     Rectangle {
                         visible: studio.texturePainting
                         Layout.alignment: Qt.AlignHCenter
@@ -1255,7 +1258,9 @@ ApplicationWindow {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         RowLayout {
                             anchors.fill: parent
-                            anchors.topMargin: editor.showAtlas ? previewTools.height + 5 : 0
+                            anchors.topMargin: editor.showAtlas ? previewTools.height + 5
+                                : editorControlsColumn.expandedPreview ? -28 : 0
+                            anchors.bottomMargin: editorControlsColumn.expandedPreview ? -styleFooter.height - 5 : 0
                             PixelCanvas {
                                 id: pixels
                                 rightDragPans: true
@@ -1415,33 +1420,44 @@ ApplicationWindow {
                             }
                         }
                     }
-                    RowLayout {
-                        visible: !studio.samplingColor
-                        spacing: 3
-                        ArmModelPicker { objectName: "pixelArmModel"; Layout.preferredWidth: 124 }
-                        Pill {
-                            objectName: "fixPixels3D"
-                            visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
-                            text: editor.use3D ? "Show 2D Texture" : "Show 3D"
-                            active: !editor.use3D
-                            padding: 6; horizontalPadding: 9
-                            background: Rectangle {
-                                radius: height / 2
-                                color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
-                                border.color: parent.visualFocus ? window.accent : "#ded4e7"
+                    ColumnLayout {
+                        id: styleFooter
+                        z: 1
+                        spacing: 5
+                        Layout.fillWidth: true
+                        RowLayout {
+                            Layout.fillWidth: true
+                                visible: !studio.samplingColor
+                            spacing: 3
+                            ArmModelPicker { objectName: "pixelArmModel"; Layout.preferredWidth: 124 }
+                            Pill {
+                                objectName: "fixPixels3D"
+                                visible: studio.viewportAvailable && !studio.samplingColor && !editor.viewportFailed
+                                text: editor.use3D ? "Show 2D Texture" : "Show 3D"
+                                active: !editor.use3D
+                                padding: 6; horizontalPadding: 9
+                                background: Rectangle {
+                                    radius: height / 2
+                                    color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
+                                    border.color: parent.visualFocus ? window.accent : "#ded4e7"
+                                }
+                                onClicked: {
+                                    studio.endPixelStroke()
+                                    if (editor.tool !== "match") editor.tool = "paint"
+                                    editor.showTexture = editor.use3D
+                                }
                             }
-                            onClicked: {
-                                studio.endPixelStroke()
-                                if (editor.tool !== "match") editor.tool = "paint"
-                                editor.showTexture = editor.use3D
+                            Item { Layout.fillWidth: true }
+                            Caption {
+                                objectName: "editorCorrectionCount"
+                                visible: !studio.texturePainting && studio.correctionCount > 0
+                                text: studio.correctionCount + " corrected"
+                                color: "#9d91ad"
                             }
                         }
-                        Item { Layout.fillWidth: true }
                         Caption {
-                            objectName: "editorCorrectionCount"
-                            visible: !studio.texturePainting && studio.correctionCount > 0
-                            text: studio.correctionCount + " corrected"
-                            color: "#9d91ad"
+                            visible: !studio.texturePainting && !editor.styleSampleKey && !editor.marking && !studio.samplingColor
+                            text: "Choose colors and shading.\nUse Mark areas to refine the selection."
                         }
                     }
                     RowLayout {
@@ -1470,7 +1486,7 @@ ApplicationWindow {
                             onClicked: { resetCorrections.all = false; resetCorrections.open() }
                         }
                     }
-                    Caption { text: studio.texturePainting ? (editor.fillActive ? "Click to fill" : "Left-drag to paint") + " · Middle-click restores original · " + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans") + " · Scroll to zoom" : editor.styleSampleKey ? "Click a pixel to pick its color" : editor.marking ? "Left-drag marks · Middle-click restores automatic · Right-drag rotates" : "Choose colors and shading, or turn on Mark areas to refine the selection."; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                    Caption { visible: studio.texturePainting || !!editor.styleSampleKey || editor.marking; text: studio.texturePainting ? (editor.fillActive ? "Click to fill" : "Left-drag to paint") + " · Middle-click restores original · " + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans") + " · Scroll to zoom" : editor.styleSampleKey ? "Click a pixel to pick its color" : "Left-drag marks · Middle-click restores automatic · Right-drag rotates"; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 }
                 ColumnLayout {
                     Layout.fillWidth: false

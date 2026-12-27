@@ -197,7 +197,7 @@ function start(host) {
         if (!w || !h || !packet) return;
         if (w !== lastWidth || h !== lastHeight) {
             lastWidth = w; lastHeight = h;
-            const halfHeight = Math.max(19.6, 9 / aspect());
+            const halfHeight = Math.max(18.5, 9 / aspect());
             camera.top = halfHeight;
             camera.bottom = -halfHeight;
             camera.left = -halfHeight * aspect();
