@@ -852,6 +852,7 @@ ApplicationWindow {
             spacing: 3
             RowLayout {
                 id: editorHeader
+                Layout.minimumHeight: window.compactControls ? 32 : 44
                 z: 2
                 Layout.fillWidth: true
                 Layout.rightMargin: 28
@@ -987,6 +988,9 @@ ApplicationWindow {
                     id: topEditorTools
                     columns: studio.texturePainting ? 1 : 8
                     parent: studio.texturePainting ? paintToolRail : editorHeader
+                    Layout.row: 0
+                    Layout.column: 0
+                    Layout.alignment: Qt.AlignTop | Qt.AlignLeft
                     visible: !studio.samplingColor
                     Pill {
                         id: matchButton
@@ -1125,6 +1129,17 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 8
+                GridLayout {
+                    id: paintToolRail
+                    columns: 1
+                    visible: studio.texturePainting && !studio.samplingColor
+                    Layout.preferredWidth: stylePanel.Layout.preferredWidth
+                    Layout.minimumWidth: Layout.preferredWidth
+                    Layout.maximumWidth: Layout.preferredWidth
+                    Layout.fillHeight: true
+                    rowSpacing: 0
+                    Item { Layout.fillHeight: true; Layout.row: 1; Layout.column: 0 }
+                }
                 ScrollView {
                     id: stylePanel
                     objectName: "stylePanel"
@@ -1239,14 +1254,6 @@ ApplicationWindow {
                             anchors.fill: parent
                             anchors.topMargin: editorControlsColumn.expandedPreview ? -18 : 0
                             anchors.bottomMargin: editorControlsColumn.expandedPreview ? -styleFooter.height - 5 : 0
-                            Item {
-                                id: paintToolRail
-                                visible: studio.texturePainting && !studio.samplingColor
-                                Layout.preferredWidth: topEditorTools.implicitWidth
-                                Layout.fillHeight: true
-                                Layout.topMargin: (editorControlsColumn.expandedPreview ? 18 : 0)
-                                    + (compareButton.visible ? compareButton.height + 5 : 0)
-                            }
                             PixelCanvas {
                                 id: pixels
                                 rightDragPans: true
@@ -1356,47 +1363,6 @@ ApplicationWindow {
                                 onNavigate: editor.navigate(1)
                             }
 
-                            Rectangle {
-                                visible: studio.texturePainting
-                                Layout.topMargin: editorControlsColumn.expandedPreview ? 18 : 0
-                                Layout.alignment: Qt.AlignTop
-                                readonly property int swatchSlots: Math.max(studio.textureSkinColors.length,
-                                                                             studio.textureRecentColors.length)
-                                implicitWidth: paletteToggle.implicitWidth + 12
-                                implicitHeight: paletteToggle.implicitHeight + Math.ceil(swatchSlots / 2) * 28 + 8
-                                radius: 13; color: "#eae1f3"
-                                GridLayout {
-                                    columns: 2
-                                    anchors.fill: parent; anchors.margins: 4
-                                    anchors.leftMargin: 6; anchors.rightMargin: 6; rowSpacing: 4; columnSpacing: 4
-                                    Rectangle {
-                                        id: paletteToggle
-                                        Layout.columnSpan: 2
-                                        Layout.alignment: Qt.AlignHCenter
-                                        implicitWidth: paletteModes.implicitWidth + 6
-                                        implicitHeight: paletteModes.implicitHeight + 4
-                                        radius: height / 2; color: "#e1d5ee"
-                                        Row {
-                                            id: paletteModes
-                                            anchors.centerIn: parent
-                                            Pill { objectName: "textureSkinPalette"; text: "Skin"; active: !editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = false }
-                                            Pill { objectName: "textureRecentPalette"; text: "Recent"; active: editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = true }
-                                        }
-                                    }
-                                    Repeater {
-                                        model: editor.showRecentPaintColors ? studio.textureRecentColors : studio.textureSkinColors
-                                        delegate: ToolButton {
-                                            required property string modelData
-                                            objectName: "textureSwatch-" + modelData
-                                            Layout.alignment: Qt.AlignHCenter
-                                            implicitWidth: 24; implicitHeight: 24
-                                            Accessible.name: "Paint with " + modelData
-                                            onClicked: { studio.setTextureColor(modelData); editor.tool = "paint" }
-                                            background: Rectangle { radius: 6; color: parent.modelData; border.color: studio.textureColor === parent.modelData ? window.accent : "#30000000" }
-                                        }
-                                    }
-                                }
-                            }
                         }
                         Item {
                             anchors.fill: parent
@@ -1483,29 +1449,28 @@ ApplicationWindow {
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: !studio.texturePainting && !studio.samplingColor
                             Caption {
-                                visible: !editor.styleSampleKey && !editor.marking
-                                text: "Choose colors and shading.\nUse Mark areas to refine the selection."
+                                id: editorMouseHints
+                                objectName: "editorMouseHints"
+                                text: studio.texturePainting
+                                    ? (editor.fillActive ? "Click to fill" : "Left-drag to paint")
+                                        + " · Middle-click restores original\n"
+                                        + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans")
+                                        + "\nScroll to zoom"
+                                    : editor.styleSampleKey ? "Click a pixel to pick its color"
+                                    : editor.marking ? "Left-drag marks · Middle-click restores automatic\nRight-drag rotates"
+                                    : "Choose colors and shading.\nUse Mark areas to refine the selection."
+                                Layout.preferredHeight: Math.ceil(lineHeight * fontMetrics.lineSpacing * 3)
+                                FontMetrics { id: fontMetrics; font: editorMouseHints.font }
                             }
                             Item { Layout.fillWidth: true }
                             Caption {
                                 objectName: "editorCorrectionCount"
                                 Layout.alignment: Qt.AlignBottom
-                                visible: studio.correctionCount > 0
+                                visible: !studio.texturePainting && !studio.samplingColor && studio.correctionCount > 0
                                 text: studio.correctionCount + " corrected"
                                 color: "#9d91ad"
                             }
-                        }
-                        Caption {
-                            visible: studio.texturePainting || !!editor.styleSampleKey || editor.marking
-                            text: studio.texturePainting
-                                ? (editor.fillActive ? "Click to fill" : "Left-drag to paint")
-                                    + " · Middle-click restores original\n"
-                                    + (editor.use3D ? "Right-drag rotates · Shift + right-drag pans" : "Right-drag pans")
-                                    + "\nScroll to zoom"
-                                : editor.styleSampleKey ? "Click a pixel to pick its color"
-                                : "Left-drag marks · Middle-click restores automatic\nRight-drag rotates"
                         }
                     }
                     RowLayout {
@@ -1550,6 +1515,46 @@ ApplicationWindow {
                         clip: true; contentWidth: availableWidth
                         ColumnLayout {
                             width: editorSideScroll.availableWidth; spacing: window.height < 760 ? 2 : 4
+                            Rectangle {
+                                visible: studio.texturePainting
+                                Layout.alignment: Qt.AlignHCenter
+                                readonly property int swatchSlots: Math.max(studio.textureSkinColors.length,
+                                                                             studio.textureRecentColors.length)
+                                implicitWidth: Math.max(paletteToggle.implicitWidth, 112) + 12
+                                implicitHeight: paletteToggle.implicitHeight + Math.ceil(swatchSlots / 4) * 28 + 8
+                                radius: 13; color: "#eae1f3"
+                                GridLayout {
+                                    columns: 4
+                                    anchors.fill: parent; anchors.margins: 4
+                                    anchors.leftMargin: 6; anchors.rightMargin: 6; rowSpacing: 4; columnSpacing: 4
+                                    Rectangle {
+                                        id: paletteToggle
+                                        Layout.columnSpan: 4
+                                        Layout.alignment: Qt.AlignHCenter
+                                        implicitWidth: paletteModes.implicitWidth + 6
+                                        implicitHeight: paletteModes.implicitHeight + 4
+                                        radius: height / 2; color: "#e1d5ee"
+                                        Row {
+                                            id: paletteModes
+                                            anchors.centerIn: parent
+                                            Pill { objectName: "textureSkinPalette"; text: "Skin"; active: !editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = false }
+                                            Pill { objectName: "textureRecentPalette"; text: "Recent"; active: editor.showRecentPaintColors; background: Rectangle { radius: height / 2; color: parent.active ? "#fff" : "transparent" } onClicked: editor.showRecentPaintColors = true }
+                                        }
+                                    }
+                                    Repeater {
+                                        model: editor.showRecentPaintColors ? studio.textureRecentColors : studio.textureSkinColors
+                                        delegate: ToolButton {
+                                            required property string modelData
+                                            objectName: "textureSwatch-" + modelData
+                                            Layout.alignment: Qt.AlignHCenter
+                                            implicitWidth: 24; implicitHeight: 24
+                                            Accessible.name: "Paint with " + modelData
+                                            onClicked: { studio.setTextureColor(modelData); editor.tool = "paint" }
+                                            background: Rectangle { radius: 6; color: parent.modelData; border.color: studio.textureColor === parent.modelData ? window.accent : "#30000000" }
+                                        }
+                                    }
+                                }
+                            }
                             Toggle {
                                 objectName: "idleAnimationsToggle"
                                 visible: editor.use3D && !studio.texturePainting
