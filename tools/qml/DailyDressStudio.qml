@@ -1257,6 +1257,12 @@ ApplicationWindow {
                             anchors.fill: parent
                             anchors.topMargin: editorControlsColumn.expandedPreview ? -18 : 0
                             anchors.bottomMargin: editorControlsColumn.expandedPreview ? -styleFooter.height - 5 : 0
+                            PixelNeighbor {
+                                visible: !studio.samplingColor
+                                Layout.preferredWidth: 60; Layout.fillHeight: true
+                                direction: -1; neighbor: studio.pixelNeighbors.previous
+                                onNavigate: editor.navigate(-1)
+                            }
                             PixelCanvas {
                                 id: pixels
                                 rightDragPans: true
@@ -1316,12 +1322,6 @@ ApplicationWindow {
                                         if (pressed) { studio.rotate((event.x - lastX) * .7); lastX = event.x }
                                     }
                                 }
-                            }
-                            PixelNeighbor {
-                                visible: !studio.samplingColor
-                                Layout.preferredWidth: 60; Layout.fillHeight: true
-                                direction: -1; neighbor: studio.pixelNeighbors.previous
-                                onNavigate: editor.navigate(-1)
                             }
                             ViewportHost {
                                 id: fixViewport
