@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -35,8 +36,8 @@ public final class DailyDressCommands {
                 .then(Commands.literal("previous").executes(context -> previous(context.getSource())))
                 .then(Commands.literal("wear")
                         .then(Commands.argument("skin", StringArgument.greedyString())
-                                .suggests((context, builder) -> {
-                                    if (context.getSource().getEntity() instanceof ServerPlayer player) {
+                                .suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
+                                    if (context.getSource().entity() instanceof ServerPlayer player) {
                                         String query = builder.getRemaining().toLowerCase(Locale.ROOT);
                                         wardrobe.wearableNames(player).stream()
                                                 .filter(name -> name.toLowerCase(Locale.ROOT).contains(query))
@@ -44,7 +45,7 @@ public final class DailyDressCommands {
                                                 .forEach(builder::suggest);
                                     }
                                     return builder.buildFuture();
-                                })
+                                }))
                                 .executes(context -> wardrobe.wear(
                                         context.getSource().getPlayerOrException(),
                                         StringArgument.getString(context, "skin")
