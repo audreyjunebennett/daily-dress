@@ -3070,6 +3070,15 @@ def decorate_windows_frame(window):
     from ctypes.wintypes import HWND
 
     hwnd = HWND(window.winId())
+    # Qt's frameless window omits these style bits. Windows uses them to
+    # recognize resizable, maximizable windows during a native drag.
+    style_index = -16  # GWL_STYLE
+    snap_styles = 0x00040000 | 0x00010000  # WS_THICKFRAME | WS_MAXIMIZEBOX
+    user32 = windll.user32
+    style = user32.GetWindowLongW(hwnd, style_index)
+    user32.SetWindowLongW(hwnd, style_index, style | snap_styles)
+    # Refresh the non-client frame without moving, resizing, or activating it.
+    user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0037)
     # A thin extended frame lets DWM shadow the window without drawing a title bar.
     margins = (c_int * 4)(1, 1, 1, 1)
     windll.dwmapi.DwmExtendFrameIntoClientArea(hwnd, byref(margins))
