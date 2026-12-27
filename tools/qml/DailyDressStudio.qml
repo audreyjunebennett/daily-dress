@@ -12,6 +12,7 @@ ApplicationWindow {
     flags: integratedTitleBar ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
     color: "#fffaf7"
     font.family: "Segoe UI"
+    readonly property bool compactControls: height < 760 || (wardrobeOpen && (height - 110) * mainSplit < 370)
     font.pixelSize: 14
     property color ink: "#42394b"
     property color muted: "#83798d"
@@ -145,8 +146,8 @@ ApplicationWindow {
     palette.toolTipBase: "#fffafd"
     palette.toolTipText: ink
 
-    component LabelText: Text { color: window.ink; font.pixelSize: 14 }
-    component Caption: Text { color: window.muted; font.pixelSize: 12; font.weight: Font.DemiBold }
+    component LabelText: Text { color: window.ink; font.pixelSize: window.compactControls ? 12 : 14 }
+    component Caption: Text { color: window.muted; font.pixelSize: window.compactControls ? 11 : 12; font.weight: Font.DemiBold }
     component SoftPopupSurface: Rectangle {
         color: "#fffafd"
         border.color: "#e4d6ef"
@@ -177,9 +178,10 @@ ApplicationWindow {
     }
     component SoftCombo: ComboBox {
         id: combo
+        font.pixelSize: window.compactControls ? 12 : 14
         implicitWidth: 140
-        implicitHeight: 38
-        padding: 8
+        implicitHeight: window.compactControls ? 28 : 38
+        padding: window.compactControls ? 4 : 8
         leftPadding: 11
         rightPadding: 27
         hoverEnabled: true
@@ -278,8 +280,8 @@ ApplicationWindow {
     component Pill: Button {
         id: pill
         property bool active: false
-        padding: 10
-        horizontalPadding: 14
+        padding: window.compactControls ? 5 : 10
+        horizontalPadding: window.compactControls ? 10 : 14
         background: Rectangle {
             radius: 17
             color: pill.down ? "#ded0f2" : pill.active ? "#e9dff8" : pill.hovered ? "#f4eefb" : "transparent"
@@ -287,7 +289,7 @@ ApplicationWindow {
         }
         contentItem: Text {
             text: pill.text; color: pill.active ? window.accent : window.ink
-            font.pixelSize: 14; font.weight: pill.active ? Font.DemiBold : Font.Normal
+            font.pixelSize: window.compactControls ? 12 : 14; font.weight: pill.active ? Font.DemiBold : Font.Normal
             opacity: pill.enabled ? 1 : .4
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
@@ -463,19 +465,19 @@ ApplicationWindow {
     }
     component Toggle: CheckBox {
         id: control
-        implicitHeight: 30
-        spacing: 9
+        implicitHeight: window.compactControls ? 23 : 30
+        spacing: window.compactControls ? 6 : 9
         indicator: Rectangle {
             x: control.leftPadding; y: control.topPadding + control.availableHeight / 2 - height / 2
-            width: 20; height: 20; radius: 6
+            width: window.compactControls ? 16 : 20; height: width; radius: 5
             color: control.checked ? window.accent : "#ffffff"
             border.color: control.checked ? window.accent : "#d8cce1"
             opacity: control.enabled ? 1 : .45
-            Rectangle { visible: control.checked; x: 4; y: 10; width: 6; height: 2; rotation: 45; color: "white" }
-            Rectangle { visible: control.checked; x: 8; y: 8; width: 9; height: 2; rotation: -48; color: "white" }
+            Rectangle { visible: control.checked; x: parent.width * .2; y: parent.height * .5; width: parent.width * .3; height: 2; rotation: 45; color: "white" }
+            Rectangle { visible: control.checked; x: parent.width * .4; y: parent.height * .4; width: parent.width * .45; height: 2; rotation: -48; color: "white" }
         }
         contentItem: Text {
-            text: control.text; color: window.ink; font.pixelSize: 14
+            text: control.text; color: window.ink; font.pixelSize: window.compactControls ? 12 : 14
             leftPadding: control.indicator.width + control.spacing
             verticalAlignment: Text.AlignVCenter; opacity: control.enabled ? 1 : .45
         }
@@ -487,7 +489,7 @@ ApplicationWindow {
             model: studio.recentColors
             Rectangle {
                 required property string modelData
-                width: 21; height: 21; radius: 7
+                width: window.compactControls ? 17 : 21; height: width; radius: 6
                 color: modelData; border.color: "#24000000"
                 SoftTip { text: modelData; visible: recentHover.hovered }
                 HoverHandler { id: recentHover }
@@ -501,7 +503,7 @@ ApplicationWindow {
         required property string hex
         property bool readOnlyHex: false
         Rectangle {
-            width: 34; height: 34; radius: 10; color: swatch.hex || "transparent"
+            width: window.compactControls ? 25 : 34; height: width; radius: 10; color: swatch.hex || "transparent"
             border.color: "#18000000"
             TapHandler { onTapped: studio.chooseColor(swatch.colorKey) }
             HoverHandler { id: pickerHover }
@@ -512,6 +514,9 @@ ApplicationWindow {
             property bool edited: false
             property string draftSkin: ""
             Layout.fillWidth: true; Layout.minimumWidth: 72
+            font.pixelSize: window.compactControls ? 12 : 14
+            topPadding: window.compactControls ? 4 : 8
+            bottomPadding: topPadding
             text: swatch.hex
             readOnly: swatch.readOnlyHex
             selectByMouse: true
@@ -567,7 +572,7 @@ ApplicationWindow {
         readonly property bool skinTone: material === "skin"
         readonly property string target: ({"hair":"hair color", "skin":"skin tone", "outfit":"outfit color", "accessory":"accessory color"})[material] || ""
         readonly property string applyLabel: ({"hair":"Recolor hair", "skin":"Apply skin tone", "outfit":"Recolor outfit", "accessory":"Recolor accessories"})[material] || ""
-        spacing: 5
+        spacing: window.compactControls ? 2 : 5
 
         Caption { visible: tint.skinTone; text: "Skin shading" }
         BodyShadingPicker {
@@ -588,43 +593,49 @@ ApplicationWindow {
             text: "No matching pixels · mark areas to recolor"
             Layout.fillWidth: true; wrapMode: Text.Wrap
         }
-        SwatchField {
+        GridLayout {
             Layout.fillWidth: true
-            colorKey: tint.colorKey; hex: studio.styleOptions[colorKey] || ""
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 2
-            Pill {
-                id: pickButton
-                objectName: "pickMaterialColor"
-                text: "Pick " + tint.target + "…"
-                active: tint.inlineSampling ? tint.samplingKey === tint.colorKey : true
-                horizontalPadding: 7; padding: 7
-                enabled: studio.hasSkins
-                onClicked: {
-                    if (tint.inlineSampling) tint.requestSample(tint.colorKey)
-                    else studio.openColorSampler(tint.colorKey)
-                }
-                contentItem: Row {
-                    spacing: 5
-                    Image { source: "icons/eyedropper.svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
-                    Text { text: pickButton.text; color: window.accent; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
-                }
-                SoftTip { text: "Set " + tint.target + " from a pixel on this skin"; visible: parent.hovered }
+            columns: window.compactControls ? 2 : 1
+            rowSpacing: 5
+            columnSpacing: 2
+            SwatchField {
+                Layout.fillWidth: true
+                colorKey: tint.colorKey; hex: studio.styleOptions[colorKey] || ""
             }
-            Pill {
-                id: wheelButton
-                objectName: "materialColorWheel"
-                text: "Choose " + tint.target
-                enabled: studio.hasSkins
-                padding: 6; horizontalPadding: 7
-                onClicked: studio.chooseColor(tint.colorKey)
-                contentItem: Item {
-                    implicitWidth: 23; implicitHeight: 23
-                    Image { anchors.fill: parent; source: "icons/color-wheel.svg" }
+            RowLayout {
+                Layout.fillWidth: !window.compactControls
+                spacing: 2
+                Pill {
+                    id: pickButton
+                    objectName: "pickMaterialColor"
+                    text: "Pick " + tint.target + "…"
+                    active: tint.inlineSampling ? tint.samplingKey === tint.colorKey : true
+                    horizontalPadding: 7; padding: window.compactControls ? 3 : 7
+                    enabled: studio.hasSkins
+                    onClicked: {
+                        if (tint.inlineSampling) tint.requestSample(tint.colorKey)
+                        else studio.openColorSampler(tint.colorKey)
+                    }
+                    contentItem: Row {
+                        spacing: 5
+                        Image { source: "icons/eyedropper.svg"; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: pickButton.text; color: window.accent; font.pixelSize: window.compactControls ? 12 : 14; font.weight: Font.DemiBold; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
+                    }
+                    SoftTip { text: "Set " + tint.target + " from a pixel on this skin"; visible: parent.hovered }
                 }
-                SoftTip { text: wheelButton.text; visible: wheelButton.hovered }
+                Pill {
+                    id: wheelButton
+                    objectName: "materialColorWheel"
+                    text: "Choose " + tint.target
+                    enabled: studio.hasSkins
+                    padding: window.compactControls ? 3 : 6; horizontalPadding: 7
+                    onClicked: studio.chooseColor(tint.colorKey)
+                    contentItem: Item {
+                        implicitWidth: window.compactControls ? 18 : 23; implicitHeight: implicitWidth
+                        Image { anchors.fill: parent; source: "icons/color-wheel.svg" }
+                    }
+                    SoftTip { text: wheelButton.text; visible: wheelButton.hovered }
+                }
             }
         }
         SoftCombo {
@@ -1124,7 +1135,7 @@ ApplicationWindow {
                     contentWidth: availableWidth
                     ColumnLayout {
                         width: stylePanel.availableWidth
-                        spacing: 6
+                        spacing: window.compactControls ? 3 : 6
                         Pill {
                             objectName: "markStyleAreas"
                             text: "Mark areas"
@@ -1143,7 +1154,9 @@ ApplicationWindow {
                             }
                         }
                         GridLayout {
-                            columns: 2
+                            columns: window.compactControls ? 3 : 2
+                            rowSpacing: window.compactControls ? 3 : 5
+                            columnSpacing: window.compactControls ? 3 : 5
                             Layout.fillWidth: true
                             Repeater {
                                 model: editor.materialNames
@@ -1152,7 +1165,7 @@ ApplicationWindow {
                                     required property int index
                                     visible: modelData !== "Ignore" || editor.markAreas
                                     text: modelData
-                                    horizontalPadding: 6; padding: 6
+                                    horizontalPadding: window.compactControls ? 3 : 6; padding: window.compactControls ? 3 : 6
                                     Layout.fillWidth: true
                                     active: editor.material === editor.materialKeys[index]
                                     background: Rectangle {
@@ -1728,11 +1741,12 @@ ApplicationWindow {
             }
             Dialog {
                 id: assignAll
+                implicitWidth: 380
                 anchors.centerIn: Overlay.overlay
                 title: "Set all to " + editor.materialNames[editor.materialKeys.indexOf(editor.material)] + "?"
                 modal: true
                 standardButtons: Dialog.Ok | Dialog.Cancel
-                LabelText { text: "This replaces material assignments on both layers. You can undo it in one step." }
+                LabelText { text: "This replaces material assignments on both layers. You can undo it in one step."; wrapMode: Text.Wrap }
                 onAccepted: studio.setAllPixels(editor.material)
             }
             Dialog {
@@ -2041,6 +2055,7 @@ ApplicationWindow {
     }
     Dialog {
         id: closeError
+        implicitWidth: 400
         modal: true
         anchors.centerIn: Overlay.overlay
         title: "Couldn't save before closing"
@@ -2113,7 +2128,7 @@ ApplicationWindow {
     header: Rectangle {
         id: studioHeader
         readonly property bool compact: window.width < 1180
-        height: window.integratedTitleBar ? 68 : 70
+        height: window.compactControls ? 54 : window.integratedTitleBar ? 68 : 70
         color: "#ffffff"
         RowLayout {
             anchors.fill: parent
@@ -2326,7 +2341,7 @@ ApplicationWindow {
             objectName: "mainSplitter"
             visible: window.wardrobeOpen
             Layout.fillWidth: true
-            Layout.preferredHeight: 16
+            Layout.preferredHeight: window.compactControls ? 12 : 16
             cursorShape: Qt.SplitVCursor
             property real startY: 0
             property real startSplit: 0
@@ -2356,10 +2371,11 @@ ApplicationWindow {
             Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 164
             color: "#fffdfb"; radius: 24; border.color: window.line
             ColumnLayout {
-                anchors.fill: parent; anchors.topMargin: 10; spacing: 2
+                anchors.fill: parent; anchors.topMargin: window.compactControls ? 5 : 10; spacing: 2
                 RowLayout {
                     Layout.fillWidth: true; Layout.leftMargin: 18; Layout.rightMargin: 18
-                    Layout.minimumHeight: 49; Layout.maximumHeight: 49
+                    Layout.preferredHeight: window.compactControls ? 36 : 49
+                    Layout.maximumHeight: Layout.preferredHeight
                     spacing: 8
                     WardrobeHistoryButton {
                         back: true
@@ -2702,11 +2718,9 @@ ApplicationWindow {
                             required property string category
                             required property string thumbnail
                             required property bool isReference
-                            // Let the cards use the tray's available height in both
-                            // directions. The old 120px floor clipped names when the
-                            // tray was short, while the 166px ceiling made cards barely
-                            // respond when the splitter gave the tray more room.
-                            height: Math.min(220, Math.max(40, carouselArea.height - (carouselArea.height < 104 ? 21 : 34))); width: Math.round(height * .75)
+                            readonly property int bottomInset: window.compactControls ? 4 : 13
+                            height: Math.min(220, Math.max(40, carousel.height - (window.compactControls ? 3 : 21)))
+                            width: Math.round(height * .75)
                             readonly property real distance: Math.abs(x + width / 2 - carousel.contentX - carousel.width / 2)
                             readonly property real edge: Math.min(1, distance / Math.max(1, carousel.width * .47))
                             readonly property bool selected: index === studio.selectedIndex
@@ -2717,18 +2731,18 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 // Bottom-facing perspective: the middle is LOWER (a shallow U).
                                 // Selection lifts only six pixels from that curved baseline.
-                                transform: Translate { y: carouselArea.height < 104 ? 3 : (window.height < 760 ? 19 : 23) - 16 * card.edge * card.edge - (card.selected ? 6 : 0) - (hover.hovered ? 2 : 0)
+                                transform: Translate { y: window.compactControls || carouselArea.height < 104 ? 2 : 23 - 16 * card.edge * card.edge - (card.selected ? 6 : 0) - (hover.hovered ? 2 : 0)
                                     Behavior on y { NumberAnimation { duration: 125; easing.type: Easing.OutCubic } }
                                 }
                                 scale: 1 - .075 * card.edge + (card.selected ? .025 : 0)
                                 opacity: 1 - .25 * card.edge
                                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                                 Rectangle {
-                                    x: 2; y: card.selected ? 7 : 4; width: parent.width - 4; height: parent.height - 13
+                                    x: 2; y: card.selected ? 7 : 4; width: parent.width - 4; height: parent.height - card.bottomInset
                                     radius: 18; color: "#0c79668a"
                                 }
                                 Rectangle {
-                                    anchors.fill: parent; anchors.bottomMargin: 13
+                                    anchors.fill: parent; anchors.bottomMargin: card.bottomInset
                                     radius: 17; color: card.assigned ? window.assignmentHighlight : card.selected ? "#faf3ff" : "#ffffff"
                                     Behavior on color { ColorAnimation { duration: 120 } }
                                     border.color: card.selected ? window.accent : card.assigned ? "#c8afe4" : "#eee5f2"
@@ -2736,13 +2750,15 @@ ApplicationWindow {
                                 }
                                 Image {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    y: 5; width: parent.width * .76; height: Math.max(1, card.height - 39)
+                                    y: 5; width: parent.width * .76; height: Math.max(1, skinCardName.y - y - 2)
                                     source: card.thumbnail; fillMode: Image.PreserveAspectFit
                                     horizontalAlignment: Image.AlignHCenter; verticalAlignment: Image.AlignVCenter
                                     smooth: false; mipmap: false
                                 }
                                 Text {
-                                    x: 5; y: card.height - 29; width: card.width - 10; text: card.skinName
+                                    id: skinCardName
+                                    x: 5; y: card.height - card.bottomInset - height - 3
+                                    width: card.width - 10; text: card.skinName
                                     elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
                                     color: window.ink; font.pixelSize: Math.max(10, Math.min(12, card.height * .075)); font.weight: Font.DemiBold
                                 }
