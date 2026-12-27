@@ -96,6 +96,14 @@ class PickerState:
             {},
         )
 
+        self.default_shading_bases = set()
+        try:
+            defaults = json.loads((source / "daily-dress-shading-bases.json").read_text(encoding="utf-8"))
+            if isinstance(defaults, list):
+                self.default_shading_bases = {item for item in defaults if isinstance(item, str)}
+        except (OSError, ValueError):
+            pass
+
     def get(self, relative: str) -> dict[str, str]:
         saved = self.source_data.get(relative, {})
         status = saved.get("status", "unsorted")
@@ -110,7 +118,9 @@ class PickerState:
         return {**TAGS, **self.data.get("categories", {}).get(self.source_key, {})}
 
     def is_shading_base(self, relative):
-        return self.source_data.get(relative, {}).get("shadingBase") is True
+        return self.source_data.get(relative, {}).get(
+            "shadingBase", relative in self.default_shading_bases
+        ) is True
 
     def set_shading_base(self, relative, enabled):
         entry = dict(self.source_data.get(relative, {}))
