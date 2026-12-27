@@ -153,6 +153,9 @@ ApplicationWindow {
         border.color: "#e4d6ef"
         radius: 13
     }
+    component SoftDialog: Dialog {
+        background: SoftPopupSurface { radius: 16 }
+    }
     component SoftTip: ToolTip {
         id: tip
         objectName: "studioHelpTip"
@@ -1764,7 +1767,7 @@ ApplicationWindow {
                     }
                 }
             }
-            Dialog {
+            SoftDialog {
                 id: assignAll
                 implicitWidth: 380
                 anchors.centerIn: Overlay.overlay
@@ -1774,7 +1777,7 @@ ApplicationWindow {
                 LabelText { text: "This replaces material assignments on both layers. You can undo it in one step."; wrapMode: Text.Wrap }
                 onAccepted: studio.setAllPixels(editor.material)
             }
-            Dialog {
+            SoftDialog {
                 id: resetCorrections
                 objectName: "resetPixelDialog"
                 property bool all: false
@@ -1885,7 +1888,7 @@ ApplicationWindow {
             }
             Caption { text: studio.editorError || "Paint in the eye band · Right restores reference · Scroll to zoom"; elide: Text.ElideRight; width: Math.max(0, parent.width - 21) }
             Caption { id: eyeSaveStatus; visible: !!text; text: ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            Dialog {
+            SoftDialog {
                 id: designName
                 title: "Name favorite eyes"
                 anchors.centerIn: Overlay.overlay
@@ -1916,7 +1919,7 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    SoftDialog {
         id: paletteNameDialog
         objectName: "paletteNameDialog"
         title: "Save palette"
@@ -1967,7 +1970,7 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    SoftDialog {
         id: overwritePaintDialog
         modal: true
         anchors.centerIn: Overlay.overlay
@@ -2003,7 +2006,7 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    SoftDialog {
         id: skinNameDialog
         objectName: "skinNameDialog"
         modal: true
@@ -2049,7 +2052,7 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    SoftDialog {
         id: closeDraftDialog
         objectName: "closeDraftDialog"
         modal: true
@@ -2078,7 +2081,7 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    SoftDialog {
         id: closeError
         implicitWidth: 400
         modal: true
@@ -2087,7 +2090,7 @@ ApplicationWindow {
         standardButtons: Dialog.Close
         LabelText { text: studio.closeErrorText(); wrapMode: Text.Wrap; Layout.maximumWidth: 400 }
     }
-    Dialog {
+    SoftDialog {
         id: undoBoundaryDialog
         objectName: "undoBoundaryDialog"
         modal: true
@@ -2640,7 +2643,7 @@ ApplicationWindow {
                                   ? "Click skins to assign " + (studio.categories.find(item => item.key === window.assignmentTag)?.name || "")
                                   : "Choose a category to assign"
                         }
-                        Dialog {
+                        SoftDialog {
                             id: categoryDialog
                             property string key: ""
                             anchors.centerIn: Overlay.overlay
