@@ -8,6 +8,7 @@ deploy/
 
 run/
 dev-workspace/
+/starter-wardrobe/
 tools/viewport/node_modules/
 tools/viewport/dist/
 

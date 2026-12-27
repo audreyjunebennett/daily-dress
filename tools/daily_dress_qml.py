@@ -235,7 +235,9 @@ class StudioBridge(QObject):
             if not isinstance(self.settings.get(key), dict):
                 self.settings[key] = {}
         saved_source = self.settings.get("source")
-        self.source = source or Path(saved_source if isinstance(saved_source, str) and saved_source else Path.home() / "Pictures" / "Skins")
+        starter_source = Path(__file__).resolve().parents[1] / "starter-wardrobe" / "skins"
+        default_source = starter_source if starter_source.is_dir() else Path.home() / "Pictures" / "Skins"
+        self.source = source or (Path(saved_source) if isinstance(saved_source, str) and saved_source else default_source)
         self.all_skins = []
         self.visible_indexes = []
         self.current_visible_index = -1

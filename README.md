@@ -10,6 +10,11 @@ After a successful sleep, the regular batch resumes. Pajamas stay outside the
 regular batch, including Favorites. An empty pajama pool leaves the current
 outfit in place.
 
+## Setup handoffs
+
+- [Client and Styler setup](docs/STARTER-WARDROBE.md) for the separately shared starter folder.
+- [Mac server setup](docs/MAC-SERVER-SETUP.md) for an existing Fabric server.
+
 ## In-game commands
 
 - `/dailydress on` and `/dailydress off` — opt in or out
