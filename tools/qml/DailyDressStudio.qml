@@ -1572,8 +1572,14 @@ ApplicationWindow {
                                 onClicked: editor.styleVisibilityOpen = !editor.styleVisibilityOpen
                             }
                             Caption { text: "LAYERS"; visible: editor.visibilityOpen }
-                            Toggle { objectName: "baseLayerVisible"; visible: editor.visibilityOpen; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
-                            Toggle { objectName: "outerLayerVisible"; visible: editor.visibilityOpen; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
+                            GridLayout {
+                                visible: editor.visibilityOpen
+                                columns: window.compactControls ? 2 : 1
+                                columnSpacing: 12
+                                rowSpacing: 2
+                                Toggle { objectName: "baseLayerVisible"; text: "Base"; checked: editor.baseVisible; onToggled: editor.baseVisible = checked }
+                                Toggle { objectName: "outerLayerVisible"; text: "Outer"; checked: editor.outerVisible; onToggled: editor.outerVisible = checked }
+                            }
                             Row {
                                 visible: studio.texturePainting
                                 spacing: 2
@@ -1620,6 +1626,7 @@ ApplicationWindow {
                                 id: partRows
                                 visible: editor.visibilityOpen
                                 Layout.fillWidth: true
+                                Layout.maximumWidth: editorSideScroll.availableWidth
                                 implicitHeight: partColumn.implicitHeight
                                 property bool dragCopies: false
                                 property bool dragAdds: true
@@ -1632,8 +1639,11 @@ ApplicationWindow {
                                     if (dragCopies) editor.copyParts = updated
                                     else editor.hiddenParts = updated
                                 }
-                                Column {
+                                GridLayout {
                                     id: partColumn
+                                    columns: window.compactControls ? 2 : 1
+                                    columnSpacing: 4
+                                    rowSpacing: 0
                                     width: parent.width
                                     Repeater {
                                         id: partRepeater
@@ -1641,7 +1651,9 @@ ApplicationWindow {
                                         Toggle {
                                             required property string modelData
                                             objectName: "bodyPart" + modelData
-                                            width: partRows.width
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredWidth: (partRows.width - (partColumn.columns - 1) * partColumn.columnSpacing) / partColumn.columns
+                                            Layout.fillWidth: true
                                             text: modelData
                                             checked: !editor.hiddenParts.includes(modelData)
                                             opacity: studio.texturePainting && editor.selectingCopyParts ? .65 : 1
@@ -1658,15 +1670,15 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     // Keep row drags from turning into sidebar scrolling.
                                     preventStealing: true
-                                    function indexAt(y) {
+                                    function indexAt(x, y) {
                                         for (let i = 0; i < partRepeater.count; i++) {
                                             const row = partRepeater.itemAt(i)
-                                            if (y >= row.y && y < row.y + row.height) return i
+                                            if (x >= row.x && x < row.x + row.width && y >= row.y && y < row.y + row.height) return i
                                         }
                                         return -1
                                     }
                                     onPressed: function(mouse) {
-                                        const index = indexAt(mouse.y)
+                                        const index = indexAt(mouse.x, mouse.y)
                                         if (index < 0) return
                                         const name = editor.bodyParts[index]
                                         if (studio.texturePainting && ((mouse.modifiers & Qt.ShiftModifier)
@@ -1689,11 +1701,19 @@ ApplicationWindow {
                                     }
                                     onPositionChanged: function(mouse) {
                                         if (!pressed || partRows.lastIndex < 0) return
-                                        const index = indexAt(mouse.y)
+                                        const index = indexAt(mouse.x, mouse.y)
                                         if (index < 0 || index === partRows.lastIndex) return
-                                        const step = index > partRows.lastIndex ? 1 : -1
-                                        for (let i = partRows.lastIndex + step; i !== index + step; i += step)
-                                            partRows.visit(i)
+                                        const previous = partRows.lastIndex
+                                        const columns = partColumn.columns
+                                        const sameColumn = index % columns === previous % columns
+                                        const stride = sameColumn ? columns : 1
+                                        if (sameColumn || Math.floor(index / columns) === Math.floor(previous / columns)) {
+                                            const step = index > previous ? stride : -stride
+                                            for (let i = previous + step; i !== index + step; i += step)
+                                                partRows.visit(i)
+                                        } else {
+                                            partRows.visit(index)
+                                        }
                                         partRows.lastIndex = index
                                     }
                                     onReleased: partRows.lastIndex = -1
