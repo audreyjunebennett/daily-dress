@@ -176,16 +176,9 @@ def _apply_shading_parts(styled, base, skin_mask, parts, *, skin_tone=None):
                             changes.append((point, pixel[:3]))
     if not changes:
         return
-    if skin_tone is not None:
-        # Use one brightness offset for all three channels to keep the chosen hue.
-        brightness = [0.2126 * r + 0.7152 * g + 0.0722 * b for _, (r, g, b) in changes]
-        center = median(brightness)
-        for (point, _), level in zip(changes, brightness):
-            offset = max(-min(skin_tone), min(255 - max(skin_tone), round(level - center)))
-            target_pixels[point] = tuple(channel + offset for channel in skin_tone) + (target_pixels[point][3],)
-        return
-
-    tone = tuple(median(target_pixels[point][channel] for point, _ in changes) for channel in range(3))
+    tone = skin_tone
+    if tone is None:
+        tone = tuple(median(target_pixels[point][channel] for point, _ in changes) for channel in range(3))
     # Center both palettes on the same UV locations. Donor pixels hidden by
     # the recipient’s hair or clothing should not shift its visible skin tone.
     transfer = skin_shade_transfer([shade for _, shade in changes], tone)
