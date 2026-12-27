@@ -2087,14 +2087,24 @@ class StudioBridge(QObject):
             return
         show_auto = self._editor_filter == "auto"
         corrected = self._editor_auto if show_auto else apply_category_overrides(self._editor_auto, self._editor_corrections)
-        overlay = Image.new("RGBA", (64, 64))
-        draw = ImageDraw.Draw(overlay)
-        for material, color in CATEGORY_COLORS.items():
-            if self._editor_filter in ("all", "auto", material):
-                mask = getattr(corrected, "ignored" if material == "ignore" else material)
-                draw.point(sorted(mask), fill=(*color[:3], 115))
-        image = Image.alpha_composite(self._editor_texture, overlay).resize((256, 256), Image.Resampling.NEAREST)
+        image = self._editor_texture.resize((256, 256), Image.Resampling.NEAREST)
         draw = ImageDraw.Draw(image)
+        for material, color in CATEGORY_COLORS.items():
+            if self._editor_filter not in ("all", "auto", material):
+                continue
+            mask = getattr(corrected, "ignored" if material == "ignore" else material)
+            # Trace the outside of each connected area, leaving its pixels readable.
+            for x, y in mask:
+                left, top = x * 4, y * 4
+                right, bottom = left + 3, top + 3
+                if (x - 1, y) not in mask:
+                    draw.line((left, top, left, bottom), fill=color)
+                if (x + 1, y) not in mask:
+                    draw.line((right, top, right, bottom), fill=color)
+                if (x, y - 1) not in mask:
+                    draw.line((left, top, right, top), fill=color)
+                if (x, y + 1) not in mask:
+                    draw.line((left, bottom, right, bottom), fill=color)
         for (x, y), material in self._editor_corrections.items():
             if self._editor_filter in ("all", material):
                 # A white corner mark distinguishes manual edits from the tint.

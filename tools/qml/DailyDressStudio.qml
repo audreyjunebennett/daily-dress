@@ -1491,9 +1491,9 @@ ApplicationWindow {
                         SoftCombo {
                             visible: editor.showAtlas && editor.marking
                             Layout.preferredWidth: 110
-                            model: ["All masks", ...editor.materialNames, "Automatic only", "Texture only"]
+                            model: ["All outlines", ...editor.materialNames, "Automatic only", "Texture only"]
                             onActivated: studio.setMaskFilter(["all", ...editor.materialKeys, "auto", "none"][currentIndex])
-                            SoftTip { text: "Filter mask colors; white corner marks indicate manual edits"; visible: parent.hovered }
+                            SoftTip { text: "Show area outlines. White corner marks show manual edits."; visible: parent.hovered }
                         }
                         Item { Layout.fillWidth: true }
                         Pill {
