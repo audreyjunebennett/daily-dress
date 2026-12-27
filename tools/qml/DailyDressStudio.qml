@@ -2735,6 +2735,7 @@ ApplicationWindow {
                                 studio.selectVisible(currentIndex)
                             }
                         }
+                        Keys.forwardTo: studio.texturePainting && workspaceLoader.item ? [workspaceLoader.item] : []
                         Keys.onLeftPressed: studio.selectVisible(studio.selectedIndex - 1)
                         Keys.onRightPressed: studio.selectVisible(studio.selectedIndex + 1)
                         WheelHandler {
