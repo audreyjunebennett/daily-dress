@@ -1214,48 +1214,6 @@ ApplicationWindow {
                     id: editorControlsColumn
                     Layout.fillWidth: true
                     spacing: 5
-                    RowLayout {
-                        Layout.alignment: Qt.AlignHCenter
-                        Pill {
-                            objectName: "editorCompare"
-                            visible: editor.use3D || !editor.showAtlas
-                            text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
-                            background: Rectangle {
-                                radius: height / 2
-                                color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
-                                border.color: parent.visualFocus ? window.accent : "#ded4e7"
-                            }
-                            onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
-                            SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
-                        }
-                        Rectangle {
-                            implicitWidth: zoomButtons.implicitWidth + 6
-                            implicitHeight: zoomButtons.implicitHeight + 4
-                            radius: height / 2
-                            color: "#f7f2fb"; border.color: "#ded4e7"
-                            Row {
-                                id: zoomButtons
-                                anchors.centerIn: parent
-                                Pill {
-                                    objectName: "pixelZoomOut"; text: "−"; horizontalPadding: 8
-                                    enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom > .65 : pixels.zoom > 1
-                                    onClicked: editor.use3D ? fixViewport.control("zoom", 1 / 1.5) : pixels.zoomBy(1 / 1.5)
-                                    SoftTip { text: "Zoom out"; visible: parent.hovered }
-                                }
-                                Pill {
-                                    objectName: "pixelZoomIn"; text: "+"; horizontalPadding: 8
-                                    enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom < 3 : pixels.zoom < 12
-                                    onClicked: editor.use3D ? fixViewport.control("zoom", 1.5) : pixels.zoomBy(1.5)
-                                    SoftTip { text: "Zoom in"; visible: parent.hovered }
-                                }
-                                Pill {
-                                    objectName: "pixelFit"; text: "Fit"
-                                    enabled: !editor.use3D || fixViewport.ready
-                                    onClicked: editor.use3D ? fixViewport.control("fit", 0) : pixels.fit()
-                                }
-                            }
-                        }
-                    }
                     Rectangle {
                         visible: studio.texturePainting
                         Layout.alignment: Qt.AlignHCenter
@@ -1293,123 +1251,169 @@ ApplicationWindow {
                             Item { Layout.fillWidth: true }
                         }
                     }
-                    RowLayout {
+                    Item {
                         Layout.fillWidth: true; Layout.fillHeight: true
-                        PixelCanvas {
-                            id: pixels
-                            rightDragPans: true
-                            visible: editor.showAtlas
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            source: studio.editorSource
-                            panTool: editor.effectiveTool === "pan"; selectTool: editor.effectiveTool === "select"
-                            filterAtlas: true
-                            showGuides: editor.showGuides && !studio.samplingColor
-                            atlasGuides: studio.atlasGuides.filter(part => !editor.hiddenParts.includes(part.label)
-                                && (part.outer ? editor.outerVisible : editor.baseVisible))
-                            matchTool: !!editor.styleSampleKey || editor.fillActive || editor.effectiveTool === "match" || editor.effectiveTool === "sample"
-                            onPaintCell: function(x, y, restore) {
-                                if (!editor.activeFocus) editor.forceActiveFocus()
-                                if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
-                                else if (editor.styleSampleKey) {
-                                    if (!restore && studio.sampleStyleColor(x, y, editor.styleSampleKey)) editor.styleSampleKey = ""
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.topMargin: editor.showAtlas ? previewTools.height + 5 : 0
+                            PixelCanvas {
+                                id: pixels
+                                rightDragPans: true
+                                visible: editor.showAtlas
+                                Layout.fillWidth: true; Layout.fillHeight: true
+                                source: studio.editorSource
+                                panTool: editor.effectiveTool === "pan"; selectTool: editor.effectiveTool === "select"
+                                filterAtlas: true
+                                showGuides: editor.showGuides && !studio.samplingColor
+                                atlasGuides: studio.atlasGuides.filter(part => !editor.hiddenParts.includes(part.label)
+                                    && (part.outer ? editor.outerVisible : editor.baseVisible))
+                                matchTool: !!editor.styleSampleKey || editor.fillActive || editor.effectiveTool === "match" || editor.effectiveTool === "sample"
+                                onPaintCell: function(x, y, restore) {
+                                    if (!editor.activeFocus) editor.forceActiveFocus()
+                                    if (studio.samplingColor && !restore) studio.paintPixel(x, y, editor.material, false)
+                                    else if (editor.styleSampleKey) {
+                                        if (!restore && studio.sampleStyleColor(x, y, editor.styleSampleKey)) editor.styleSampleKey = ""
+                                    }
+                                    else if (editor.effectiveTool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
+                                    else if (editor.tool === "match" && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
+                                    else if (editor.fillActive && !restore) studio.fillTextureRegion(x, y, editor.paintLayer, editor.paintOperation, editor.wrapFill)
+                                    else if (studio.texturePainting) studio.paintPixel(x, y, editor.material, restore, editor.paintOperation, editor.paintLayer)
+                                    else if (editor.marking) studio.paintPixel(x, y, editor.material, restore)
                                 }
-                                else if (editor.effectiveTool === "sample" && !restore) studio.sampleTextureColor(x, y, false)
-                                else if (editor.tool === "match" && !restore) editor.finishMatch(studio.matchPixelColor(x, y, editor.material))
-                                else if (editor.fillActive && !restore) studio.fillTextureRegion(x, y, editor.paintLayer, editor.paintOperation, editor.wrapFill)
-                                else if (studio.texturePainting) studio.paintPixel(x, y, editor.material, restore, editor.paintOperation, editor.paintLayer)
-                                else if (editor.marking) studio.paintPixel(x, y, editor.material, restore)
-                            }
-                            onStrokeEnded: studio.endPixelStroke()
-                        }
-                        Item {
-                            visible: !editor.use3D && !editor.showAtlas
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            Image {
-                                anchors.fill: parent
-                                source: studio.stageSource
-                                fillMode: Image.PreserveAspectFit; smooth: false
+                                onStrokeEnded: studio.endPixelStroke()
                             }
                             Item {
-                                visible: editor.compare
-                                width: parent.width * editor.comparePosition
-                                height: parent.height; clip: true
+                                visible: !editor.use3D && !editor.showAtlas
+                                Layout.fillWidth: true; Layout.fillHeight: true
                                 Image {
-                                    width: parent.parent.width; height: parent.height
-                                    source: studio.originalSource
+                                    anchors.fill: parent
+                                    source: studio.stageSource
                                     fillMode: Image.PreserveAspectFit; smooth: false
                                 }
+                                Item {
+                                    visible: editor.compare
+                                    width: parent.width * editor.comparePosition
+                                    height: parent.height; clip: true
+                                    Image {
+                                        width: parent.parent.width; height: parent.height
+                                        source: studio.originalSource
+                                        fillMode: Image.PreserveAspectFit; smooth: false
+                                    }
+                                }
+                                CompareDivider {
+                                    visible: editor.compare
+                                    fraction: editor.comparePosition
+                                    onMoved: function(position) { editor.comparePosition = position }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.RightButton
+                                    property real lastX
+                                    onPressed: function(event) { lastX = event.x }
+                                    onPositionChanged: function(event) {
+                                        if (pressed) { studio.rotate((event.x - lastX) * .7); lastX = event.x }
+                                    }
+                                }
                             }
-                            CompareDivider {
-                                visible: editor.compare
-                                fraction: editor.comparePosition
-                                onMoved: function(position) { editor.comparePosition = position }
+                            PixelNeighbor {
+                                visible: !studio.samplingColor
+                                Layout.preferredWidth: 60; Layout.fillHeight: true
+                                direction: -1; neighbor: studio.pixelNeighbors.previous
+                                onNavigate: editor.navigate(-1)
                             }
-                            MouseArea {
-                                anchors.fill: parent
-                                acceptedButtons: Qt.RightButton
-                                property real lastX
-                                onPressed: function(event) { lastX = event.x }
-                                onPositionChanged: function(event) {
-                                    if (pressed) { studio.rotate((event.x - lastX) * .7); lastX = event.x }
+                            ViewportHost {
+                                id: fixViewport
+                                objectName: "fixViewport"
+                                visible: editor.use3D
+                                Layout.fillWidth: true; Layout.fillHeight: true
+                                requested: !studio.samplingColor && !editor.viewportFailed
+                                editing: true
+                                idleAnimation: studio.idleAnimations && !studio.texturePainting && !editor.markAreas
+                                               && !editor.styleSampleKey && window.visible
+                                painting: !editor.modalOpen && (studio.texturePainting || editor.marking || !!editor.styleSampleKey)
+                                styleSampleKey: editor.styleSampleKey
+                                paintLayer: studio.texturePainting ? editor.paintLayer : ""
+                                paintOperation: editor.paintOperation
+                                filling: editor.fillActive
+                                wrapFill: editor.wrapFill
+                                matchingColor: !!editor.styleSampleKey || (editor.marking && editor.effectiveTool === "match") || editor.effectiveTool === "sample"
+                                previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
+                                comparePosition: editor.comparePosition
+                                material: editor.material; layerMode: editor.layerMode; hiddenParts: editor.hiddenParts.join(",")
+                            onColorMatched: function(count) {
+                                if (editor.styleSampleKey) {
+                                    if (count >= 0) editor.styleSampleKey = ""
+                                } else if (editor.marking) editor.finishMatch(count)
+                            }
+                            onReviewed: function(count, approved, allAngles) {
+                                if (count < 0) return
+                                editor.matchNotice = (approved ? "Recorded area review for " : "Cleared area review for ") + count + (allAngles ? " " : " visible ") + editor.material + " pixels" + (allAngles ? " from all angles." : ".")
+                                matchNoticeTimer.restart()
+                            }
+                                onFailedChanged: if (failed) editor.viewportFailed = true
+                                CompareDivider {
+                                    objectName: "editorCompareHandle"
+                                    visible: editor.use3D && (studio.texturePainting ? editor.paintCompare : editor.compare)
+                                    fraction: editor.comparePosition
+                                    onMoved: function(position) { editor.comparePosition = position }
+                                }
+                            }
+                            PixelNeighbor {
+                                visible: !studio.samplingColor
+                                Layout.preferredWidth: 60; Layout.fillHeight: true
+                                direction: 1; neighbor: studio.pixelNeighbors.next
+                                onNavigate: editor.navigate(1)
+                            }
+
+                        }
+                        RowLayout {
+                            id: previewTools
+                            z: 2
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            Pill {
+                                objectName: "editorCompare"
+                                visible: editor.use3D || !editor.showAtlas
+                                text: "Compare"; active: studio.texturePainting ? editor.paintCompare : editor.compare
+                                background: Rectangle {
+                                    radius: height / 2
+                                    color: parent.active ? "#e6daf5" : parent.hovered ? "#f9f5fc" : "#fff"
+                                    border.color: parent.visualFocus ? window.accent : "#ded4e7"
+                                }
+                                onClicked: { studio.endPixelStroke(); if (studio.texturePainting) editor.paintCompare = !editor.paintCompare; else editor.compare = !editor.compare }
+                                SoftTip { text: "Original on the left, styled on the right"; visible: parent.hovered }
+                            }
+                            Item { Layout.fillWidth: true }
+                            Rectangle {
+                                objectName: "editorZoomGroup"
+                                implicitWidth: zoomButtons.implicitWidth + 6
+                                implicitHeight: zoomButtons.implicitHeight + 4
+                                radius: height / 2
+                                color: "#f7f2fb"; border.color: "#ded4e7"
+                                Row {
+                                    id: zoomButtons
+                                    anchors.centerIn: parent
+                                    Pill {
+                                        objectName: "pixelZoomOut"; text: "−"; horizontalPadding: 8
+                                        enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom > .65 : pixels.zoom > 1
+                                        onClicked: editor.use3D ? fixViewport.control("zoom", 1 / 1.5) : pixels.zoomBy(1 / 1.5)
+                                        SoftTip { text: "Zoom out"; visible: parent.hovered }
+                                    }
+                                    Pill {
+                                        objectName: "pixelZoomIn"; text: "+"; horizontalPadding: 8
+                                        enabled: editor.use3D ? fixViewport.ready && fixViewport.viewZoom < 3 : pixels.zoom < 12
+                                        onClicked: editor.use3D ? fixViewport.control("zoom", 1.5) : pixels.zoomBy(1.5)
+                                        SoftTip { text: "Zoom in"; visible: parent.hovered }
+                                    }
+                                    Pill {
+                                        objectName: "pixelFit"; text: "Fit"
+                                        enabled: !editor.use3D || fixViewport.ready
+                                        onClicked: editor.use3D ? fixViewport.control("fit", 0) : pixels.fit()
+                                    }
                                 }
                             }
                         }
-                        PixelNeighbor {
-                            visible: !studio.samplingColor
-                            Layout.preferredWidth: 60; Layout.fillHeight: true
-                            direction: -1; neighbor: studio.pixelNeighbors.previous
-                            onNavigate: editor.navigate(-1)
-                        }
-                        ViewportHost {
-                            id: fixViewport
-                            objectName: "fixViewport"
-                            visible: editor.use3D
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            requested: !studio.samplingColor && !editor.viewportFailed
-                            editing: true
-                            idleAnimation: studio.idleAnimations && !studio.texturePainting && !editor.markAreas
-                                           && !editor.styleSampleKey && window.visible
-                            painting: !editor.modalOpen && (studio.texturePainting || editor.marking || !!editor.styleSampleKey)
-                            styleSampleKey: editor.styleSampleKey
-                            paintLayer: studio.texturePainting ? editor.paintLayer : ""
-                            paintOperation: editor.paintOperation
-                            filling: editor.fillActive
-                            wrapFill: editor.wrapFill
-                            matchingColor: !!editor.styleSampleKey || (editor.marking && editor.effectiveTool === "match") || editor.effectiveTool === "sample"
-                            previewMode: studio.texturePainting ? (editor.paintCompare ? "Compare" : "Styled") : (editor.compare ? "Compare" : "Styled")
-                            comparePosition: editor.comparePosition
-                            material: editor.material; layerMode: editor.layerMode; hiddenParts: editor.hiddenParts.join(",")
-                        onColorMatched: function(count) {
-                            if (editor.styleSampleKey) {
-                                if (count >= 0) editor.styleSampleKey = ""
-                            } else if (editor.marking) editor.finishMatch(count)
-                        }
-                        onReviewed: function(count, approved, allAngles) {
-                            if (count < 0) return
-                            editor.matchNotice = (approved ? "Recorded area review for " : "Cleared area review for ") + count + (allAngles ? " " : " visible ") + editor.material + " pixels" + (allAngles ? " from all angles." : ".")
-                            matchNoticeTimer.restart()
-                        }
-                            onFailedChanged: if (failed) editor.viewportFailed = true
-                            CompareDivider {
-                                objectName: "editorCompareHandle"
-                                visible: editor.use3D && (studio.texturePainting ? editor.paintCompare : editor.compare)
-                                fraction: editor.comparePosition
-                                onMoved: function(position) { editor.comparePosition = position }
-                            }
-                        }
-                        PixelNeighbor {
-                            visible: !studio.samplingColor
-                            Layout.preferredWidth: 60; Layout.fillHeight: true
-                            direction: 1; neighbor: studio.pixelNeighbors.next
-                            onNavigate: editor.navigate(1)
-                        }
-
-                    }
-                    Caption {
-                        visible: !studio.samplingColor && !studio.texturePainting && studio.correctionCount > 0
-                        text: studio.correctionCount + " corrected"
-                        color: "#9d91ad"
-                        Layout.alignment: Qt.AlignHCenter
                     }
                     RowLayout {
                         visible: !studio.samplingColor
@@ -1431,6 +1435,13 @@ ApplicationWindow {
                                 if (editor.tool !== "match") editor.tool = "paint"
                                 editor.showTexture = editor.use3D
                             }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Caption {
+                            objectName: "editorCorrectionCount"
+                            visible: !studio.texturePainting && studio.correctionCount > 0
+                            text: studio.correctionCount + " corrected"
+                            color: "#9d91ad"
                         }
                     }
                     RowLayout {
