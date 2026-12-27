@@ -27,6 +27,7 @@ public final class DailyDress implements ModInitializer {
         wardrobeSync.register();
         new SleepWatcher(wardrobe).register();
         new DailyDressCommands(this, wardrobe).register();
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> StoredOutfitProvider.register());
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             wardrobeSync.close();
             wardrobe.close();
