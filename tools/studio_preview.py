@@ -99,6 +99,7 @@ class ViewportFrames:
     fallback: tuple
     packet: str
     styled_digest: str
+    styled_atlas: QImage
 
 
 def game_look_digest(texture, slim):
@@ -249,14 +250,15 @@ class PreviewRenderer:
         if request.eye_workspace:
             frames += (pil_to_qimage(render_front_face(styled, scale=12)),)
         digest = game_look_digest(styled, slim)
+        atlas = pil_to_qimage(styled)
         if not request.viewport_token:
-            return ViewportFrames(frames, "", digest)
+            return ViewportFrames(frames, "", digest, atlas)
         return ViewportFrames(frames, json.dumps({
             "token": request.viewport_token,
             "slim": slim,
             "original": b64encode(original.tobytes()).decode("ascii"),
             "styled": b64encode(styled.tobytes()).decode("ascii"),
-        }, separators=(",", ":")), digest)
+        }, separators=(",", ":")), digest, atlas)
 
 
 class PreviewSignals(QObject):

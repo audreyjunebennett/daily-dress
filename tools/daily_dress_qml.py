@@ -173,8 +173,8 @@ class SkinImages(QQuickImageProvider):
                 image = self.studio.stage_image(original=parts[0] == "original")
             elif parts[0] == "styled-face":
                 image = self.studio._frames[2] if self.studio._frames and len(self.studio._frames) > 2 else QImage()
-            elif parts[0] == "editor":
-                image = self.studio._editor_image
+            elif parts[0] in ("editor", "styled-atlas"):
+                image = self.studio._editor_image if parts[0] == "editor" else self.studio._styled_atlas
                 if len(parts) == 6 and not image.isNull():
                     x, y, width, height = map(int, parts[2:])
                     scale = image.width() // 64
@@ -295,6 +295,7 @@ class StudioBridge(QObject):
         self._inspect_materials = False
         self._extra_hsl = {}
         self._frames = None
+        self._styled_atlas = QImage()
         self._game_preview_digest = ""
         self._render_revision = 0
         self._render_busy = False
@@ -423,6 +424,10 @@ class StudioBridge(QObject):
     @Property(str, notify=previewChanged)
     def stageSource(self):
         return f"image://skins/stage/{self._stage_version}" if self._frames else ""
+
+    @Property(str, notify=previewChanged)
+    def styledAtlasSource(self):
+        return f"image://skins/styled-atlas/{self._stage_version}" if self._frames else ""
 
     @Property(str, notify=previewChanged)
     def originalSource(self):
@@ -1209,6 +1214,7 @@ class StudioBridge(QObject):
                 if isinstance(frames, ViewportFrames):
                     self._set_viewport_packet(frames.packet)
                     self._game_preview_digest = frames.styled_digest
+                    self._styled_atlas = frames.styled_atlas
                     frames = frames.fallback
                 self._frames = frames
                 self._stage_version += 1

@@ -1262,7 +1262,8 @@ ApplicationWindow {
                                 rightDragPans: true
                                 visible: editor.showAtlas
                                 Layout.fillWidth: true; Layout.fillHeight: true
-                                source: studio.editorSource
+                                source: editor.marking || studio.texturePainting || studio.samplingColor || !!editor.styleSampleKey
+                                    ? studio.editorSource : studio.styledAtlasSource
                                 panTool: editor.effectiveTool === "pan"; selectTool: editor.effectiveTool === "select"
                                 filterAtlas: true
                                 showGuides: editor.showGuides && !studio.samplingColor
@@ -1488,7 +1489,7 @@ ApplicationWindow {
                         Pill { visible: editor.showAtlas; text: "Pan"; horizontalPadding: 8; padding: 6; active: editor.tool === "pan"; onClicked: editor.tool = active ? "paint" : "pan" }
                         Pill { visible: editor.showAtlas; text: "Select area"; horizontalPadding: 8; padding: 6; active: editor.tool === "select"; onClicked: editor.tool = active ? "paint" : "select" }
                         SoftCombo {
-                            visible: editor.showAtlas
+                            visible: editor.showAtlas && editor.marking
                             Layout.preferredWidth: 110
                             model: ["All masks", ...editor.materialNames, "Automatic only", "Texture only"]
                             onActivated: studio.setMaskFilter(["all", ...editor.materialKeys, "auto", "none"][currentIndex])
