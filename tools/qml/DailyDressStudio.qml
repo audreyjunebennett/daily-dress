@@ -2515,18 +2515,6 @@ ApplicationWindow {
                         onClicked: window.navigateWardrobe(false)
                         SoftTip { text: "Forward to next wardrobe view"; visible: parent.hovered }
                     }
-                    Pill {
-                        objectName: "reviewUnsorted"
-                        text: studio.reviewMode ? "‹ Back to wardrobe" : "Review Unsorted"
-                        active: true; horizontalPadding: 12
-                        enabled: window.wardrobeAvailable
-                        onClicked: {
-                            carousel.cancelFlick()
-                            studio.toggleReview()
-                            carousel.forceActiveFocus()
-                        }
-                        SoftTip { text: "Review undecided skins · Approve for game, 1 Favorite, or 2 Remove"; delay: 550; visible: parent.hovered }
-                    }
                     Caption {
                         objectName: "reviewProgress"
                         visible: studio.reviewMode

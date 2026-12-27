@@ -2,8 +2,6 @@
 import hashlib
 import json
 import os
-import subprocess
-import sys
 import tempfile
 import threading
 import unittest
@@ -421,7 +419,7 @@ class StudioTests(unittest.TestCase):
         self.assertFalse(bridge.canUndo)
         self.assertIn("Couldn’t save", bridge.statusText)
 
-    def test_qml_review_numbers_are_fast_and_protect_text_entry(self):
+    def test_qml_wardrobe_sorting_without_review_button(self):
         bridge = self.bridge
         for i in range(12):
             Image.new("RGBA", (64, 64), (i, 90, 180)).save(self.source / f"extra_{i:02}.png")
@@ -448,65 +446,16 @@ class StudioTests(unittest.TestCase):
         QTest.keyClick(window, Qt.Key_2)
         self.assertEqual(bridge.reviewRemaining, len(ordered))
 
+        self.assertIsNone(window.findChild(QObject, "reviewUnsorted"))
         origin = bridge.current_skin().relative
-        cursor = ordered.index(origin)
-        ordered = ordered[cursor:] + ordered[:cursor]
-        review = window.findChild(QObject, "reviewUnsorted")
-        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, review.mapToScene(QPoint(20, 15)).toPoint())
-        self.assertTrue(bridge.reviewMode)
-        bridge.openPixels()
-        QTest.keyClick(window, Qt.Key_4)
-        self.assertEqual(bridge.reviewRemaining, len(ordered))
-        QTest.keyClick(window, Qt.Key_Escape)
-        self.assertEqual(bridge.editorMode, "")
-        QTest.qWait(0)
-
-        keys = [Qt.Key_1, Qt.Key_2, Qt.Key_3, Qt.Key_4]
-        decisions = ["favorite", "keep", "maybe", "remove"]
-        # Returning from a nonempty queue must restore the browse skin, not
-        # whatever card the filtered ListView happens to snap to.
+        window.findChild(QObject, "carousel").forceActiveFocus()
         QTest.keyClick(window, Qt.Key_1)
         self.assertEqual(bridge.picker.get(origin)["status"], "favorite")
-        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, review.mapToScene(QPoint(20, 15)).toPoint())
-        QTest.qWait(300)
-        self.assertEqual(bridge.current_skin().relative, origin)
-        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, review.mapToScene(QPoint(20, 15)).toPoint())
-        pending = sorted(set(ordered) - {origin})
-        cursor = pending.index(bridge.current_skin().relative)
-        pending = pending[cursor:] + pending[:cursor]
-        # No waits for rendering or carousel animations between decisions.
-        for i, relative in enumerate(pending, start=1):
-            self.assertEqual(bridge.current_skin().relative, relative)
-            QTest.keyClick(window, keys[i % 4])
-            self.assertEqual(bridge.picker.get(relative)["status"], decisions[i % 4])
-        self.assertFalse(bridge.hasSkins)
-        progress = window.findChild(QObject, "reviewProgress")
-        self.assertEqual(progress.property("text"), f"{len(ordered)} reviewed · 0 left")
-        QTest.keyClick(window, Qt.Key_Z, Qt.ControlModifier)
-        self.assertEqual(bridge.current_skin().relative, pending[-1])
-        self.assertEqual(bridge.selectedStatus, "unsorted")
-        self.assertEqual(bridge.reviewRemaining, 1)
-        QTest.keyClick(window, keys[(len(ordered) - 1) % 4])
-        self.assertEqual(bridge.reviewRemaining, 0)
-        QTest.qWait(250)
-        self.assertEqual(window.findChild(QObject, "carousel").property("currentIndex"), -1)
-        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, review.mapToScene(QPoint(20, 15)).toPoint())
-        QTest.qWait(200)
-        self.assertFalse(bridge.reviewMode)
         self.assertEqual(bridge.current_skin().relative, origin)
         self.assertEqual(warnings, [])
         window.close()
         engine.deleteLater()
         APP.processEvents()
-
-        if os.environ.get("OFFSTAGE_DESKTOP"):
-            # Restart the application in a separate process, reusing the
-            # scratch files written by the real keyboard decisions above.
-            output = subprocess.check_output([
-                sys.executable, str(Path(__file__).with_name("daily_dress_qml.py")),
-                "--source", str(self.source), "--state-directory", str(self.state), "--check-launch",
-            ], text=True, timeout=15)
-            self.assertIn(f"{len(ordered)} reviewed / 0 left", output)
 
     def test_metadata_does_not_reset_delegates(self):
         resets = []

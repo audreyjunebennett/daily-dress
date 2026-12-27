@@ -17,16 +17,11 @@ one undoable step. Eyes are not switched on by this action. If eyes are already
 set to follow the style reference, they continue following it.
 Browse other skins in Styled or Compare; use Edit Color Areas on individual misses.
 
-QUICK WARDROBE REVIEW
-Choose Review Unsorted above the carousel. Press 1 for Favorite, 2 for Keep,
-3 for Maybe or 4 for Remove. Each decision saves and moves to the next
-undecided skin. Ctrl+Z restores the last decision and returns to that skin.
-The review queue ignores browsing filters; Back to wardrobe restores them.
-
-Outside Review the selected skin stays put. If a decision takes it out of
+WARDROBE DECISIONS
+Use the Unsorted filter to browse undecided skins. Press 1 for Favorite,
+2 for Remove or 3 to undo. When a decision takes the selected skin out of
 the current filter, it stays visible until you browse away or change filters.
-Kept shows Favorite and Keep. Maybe and Removed can be revisited through their
-own filters. Categories are independent; Unsort clears a decision without
+Categories are independent; Unsort clears a decision without
 changing the category.
 
 Old Keep clicks were stored as Unsorted and cannot be distinguished from no
