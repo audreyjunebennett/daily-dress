@@ -456,6 +456,16 @@ function start(host) {
             reviewPixels(action !== "unapprove", action === "approveAll");
             return;
         }
+        if (action === "zoom" || action === "fit") {
+            clearHover();
+            if (action === "fit") {
+                camera.position.sub(controls.target).add(new THREE.Vector3(0, 16, 0));
+                controls.target.set(0, 16, 0);
+                controls.update();
+            }
+            setZoom(action === "fit" ? 1 : camera.zoom * button);
+            return;
+        }
         if (!packet) return;
         if (action === "match") {
             endStroke();
@@ -520,14 +530,6 @@ function start(host) {
             }
         } else if (action === "wheel") {
             setZoom(camera.zoom * Math.pow(1.14, button / 120));
-        } else if (action === "zoom" || action === "fit") {
-            clearHover();
-            if (action === "fit") {
-                camera.position.sub(controls.target).add(new THREE.Vector3(0, 16, 0));
-                controls.target.set(0, 16, 0);
-                controls.update();
-            }
-            setZoom(action === "fit" ? 1 : camera.zoom * button);
         } else if (action === "leave") {
             clearHover();
         } else if (action === "finish") {
