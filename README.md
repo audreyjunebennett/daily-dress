@@ -41,6 +41,9 @@ metadata through Fabric's authenticated play connection. The server validates pa
 hashes, metadata JSON, and every 64×64 PNG, then backs up and atomically replaces that player's set.
 
 Each approved look carries the arm model reviewed in the Styler.
+With Daily Dress updated on both client and server, `/dailydress on` asks the
+client to send its roster immediately. Outfit changes refresh the player's skin
+without the local respawn transition used for older clients.
 
 ## Bright Styling Studio prototype
 

@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -76,6 +77,9 @@ public final class DailyDressCommands {
         ServerPlayer player = source.getPlayerOrException();
         owner.config().setEnabled(player.getUUID(), enabled);
         owner.saveConfig();
+        if (enabled && ServerPlayNetworking.canSend(player, SyncPackets.SyncNowPayload.TYPE)) {
+            ServerPlayNetworking.send(player, SyncPackets.SyncNowPayload.INSTANCE);
+        }
         player.sendSystemMessage(message(enabled
                 ? "Daily Dress is on. Sleep through the night to wake up in a new outfit ✿"
                 : "Daily Dress is off for you.", enabled ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY));

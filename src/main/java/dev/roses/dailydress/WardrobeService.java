@@ -8,7 +8,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.lionarius.skinrestorer.mineskin.MineskinService;
-import net.lionarius.skinrestorer.skin.SkinService;
 import net.lionarius.skinrestorer.skin.SkinValue;
 import net.lionarius.skinrestorer.skin.SkinVariant;
 
@@ -563,7 +562,7 @@ public final class WardrobeService implements AutoCloseable {
             HistoryUpdate historyUpdate
     ) {
         try {
-            SkinService.applySkin(player, new SkinValue("daily_dress", outfitId(chosen), variant, property), true);
+            OutfitSkinRefresh.apply(player, new SkinValue("daily_dress", outfitId(chosen), variant, property));
             String playerKey = player.getUUID().toString();
             String chosenId = outfitId(chosen);
             if (historyUpdate.action() == HistoryAction.PAJAMAS) {

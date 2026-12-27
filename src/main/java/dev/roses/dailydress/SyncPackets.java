@@ -31,6 +31,8 @@ public final class SyncPackets {
         );
         PayloadTypeRegistry.clientboundPlay().register(DecisionPayload.TYPE, DecisionPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ResultPayload.TYPE, ResultPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SyncNowPayload.TYPE, SyncNowPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SkinRefreshPayload.TYPE, SkinRefreshPayload.CODEC);
     }
 
     private static Identifier id(String path) {
@@ -100,6 +102,27 @@ public final class SyncPackets {
 
         @Override
         public Type<ResultPayload> type() {
+            return TYPE;
+        }
+    }
+    public record SyncNowPayload() implements CustomPacketPayload {
+        public static final SyncNowPayload INSTANCE = new SyncNowPayload();
+        public static final Type<SyncNowPayload> TYPE = new Type<>(id("wardrobe_sync_now"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SyncNowPayload> CODEC = StreamCodec.unit(INSTANCE);
+
+        @Override
+        public Type<SyncNowPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SkinRefreshPayload() implements CustomPacketPayload {
+        public static final SkinRefreshPayload INSTANCE = new SkinRefreshPayload();
+        public static final Type<SkinRefreshPayload> TYPE = new Type<>(id("skin_refresh"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SkinRefreshPayload> CODEC = StreamCodec.unit(INSTANCE);
+
+        @Override
+        public Type<SkinRefreshPayload> type() {
             return TYPE;
         }
     }

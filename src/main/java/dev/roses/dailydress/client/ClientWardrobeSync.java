@@ -45,6 +45,7 @@ public final class ClientWardrobeSync {
     private boolean connected;
     private boolean preparing;
     private int ticks;
+    private int scanGeneration;
     private String lastMetadataFingerprint = "";
     private PreparedUpload pendingUpload;
 
@@ -54,15 +55,23 @@ public final class ClientWardrobeSync {
             preparing = false;
             pendingUpload = null;
             lastMetadataFingerprint = "";
+            scanGeneration++;
             ticks = 80;
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             connected = false;
+            scanGeneration++;
             preparing = false;
             pendingUpload = null;
             lastMetadataFingerprint = "";
         });
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
+        ClientPlayNetworking.registerGlobalReceiver(SyncPackets.SyncNowPayload.TYPE, (payload, context) -> {
+            scanGeneration++;
+            preparing = false;
+            lastMetadataFingerprint = "";
+            ticks = 99;
+        });
         ClientPlayNetworking.registerGlobalReceiver(
                 SyncPackets.DecisionPayload.TYPE,
                 (payload, context) -> context.client().execute(() -> handleDecision(context.client(), payload))
@@ -80,6 +89,7 @@ public final class ClientWardrobeSync {
         if (preparing || pendingUpload != null || !ClientPlayNetworking.canSend(SyncPackets.OfferPayload.TYPE)) return;
 
         preparing = true;
+        int generation = scanGeneration;
         String previousMetadata = lastMetadataFingerprint;
         CompletableFuture
                 .supplyAsync(() -> {
@@ -90,6 +100,7 @@ public final class ClientWardrobeSync {
                     }
                 }, worker)
                 .whenComplete((scan, error) -> client.execute(() -> {
+                    if (generation != scanGeneration) return;
                     preparing = false;
                     if (!connected || client.getConnection() == null) return;
                     if (error != null) {

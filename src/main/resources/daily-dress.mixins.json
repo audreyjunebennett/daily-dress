@@ -1,0 +1,6 @@
+{
+  "required": true,
+  "package": "dev.roses.dailydress.mixin",
+  "mixins": ["SkinRestorerRefreshMixin"],
+  "client": ["LocalSkinCache"]
+}

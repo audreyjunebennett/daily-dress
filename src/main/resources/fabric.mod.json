@@ -16,6 +16,7 @@
       "dev.roses.dailydress.client.DailyDressClient"
     ]
   },
+  "mixins": ["daily-dress.mixins.json"],
   "suggests": {
     "skinrestorer": ">=2.11.1"
   },
