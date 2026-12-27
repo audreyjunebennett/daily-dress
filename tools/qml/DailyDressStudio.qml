@@ -2725,9 +2725,6 @@ ApplicationWindow {
                         highlightMoveDuration: 220
                         highlightResizeDuration: 180
                         cacheBuffer: 150
-                        add: Transition { NumberAnimation { properties: "opacity,scale"; from: 0; to: 1; duration: 170; easing.type: Easing.OutCubic } }
-                        remove: Transition { NumberAnimation { properties: "opacity,scale"; to: 0; duration: 150; easing.type: Easing.InCubic } }
-                        displaced: Transition { NumberAnimation { properties: "x"; duration: 180; easing.type: Easing.OutCubic } }
                         // Filtering can move the ListView's index without user
                         // input. Only let a real gesture change the selection.
                         onCurrentIndexChanged: {
