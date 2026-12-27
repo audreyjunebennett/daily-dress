@@ -114,6 +114,14 @@ class PickerState:
             tag = "other"
         return {"status": status, "tag": tag}
 
+    def tags(self, relative):
+        saved = self.source_data.get(relative, {})
+        categories = self.categories()
+        tags = saved.get("tags")
+        if not isinstance(tags, list):
+            tags = [self.get(relative)["tag"]]
+        return list(dict.fromkeys(tag for tag in tags if isinstance(tag, str) and tag in categories))
+
     def categories(self):
         return {**TAGS, **self.data.get("categories", {}).get(self.source_key, {})}
 
@@ -138,7 +146,7 @@ class PickerState:
             records.update(before)
             raise
 
-    def set(self, relative: str, *, status: str | None = None, tag: str | None = None) -> None:
+    def set(self, relative: str, *, status: str | None = None, tag: str | None = None, tags: list[str] | None = None) -> None:
         prior = self.source_data.get(relative)
         current = dict(prior or {})
         current.update(self.get(relative))
@@ -146,8 +154,12 @@ class PickerState:
             if status == "remove" and current["status"] != "remove":
                 current["beforeRemove"] = current["status"]
             current["status"] = status
-        if tag is not None:
+        if tags is not None:
+            current["tags"] = tags
+            current["tag"] = tags[0] if tags else "other"
+        elif tag is not None:
             current["tag"] = tag
+            current["tags"] = [tag]
         self._write_entry(relative, current)
 
     def status_before_remove(self, relative):
@@ -212,7 +224,7 @@ class PickerState:
 
     def add_styled_skin(self, relative, source, model, style, name):
         self._write_entry(relative, {
-            "status": "unsorted", "tag": self.get(source)["tag"], "model": model,
+            "status": "unsorted", "tag": self.get(source)["tag"], "tags": self.tags(source), "model": model,
             "style": dict(style), "displayName": name, "paintedCopy": True,
         })
 

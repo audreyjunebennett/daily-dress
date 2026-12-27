@@ -61,7 +61,9 @@ Use **Approve for game** beside the Styled preview to save its finished pixels
 and arm model. The last approved version remains in rotation while you edit.
 Choose **Update game look** to replace it or **Remove approval** to take it
 out of the rotation. **Game approved** shows looks with a saved game version.
-Favorites and categories still determine how approved outfits can be batched.
+Right-click a skin card to check or uncheck its categories. Drag across the
+checklist to change several categories in one pass. Favorites and categories
+can narrow the in-game rotation.
 
 Use **Minecraft profile…** once to link this wardrobe to a client profile.
 The Styler keeps the profile’s outbox current as you approve, update, categorize,

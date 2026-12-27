@@ -752,7 +752,7 @@ class StudioBridge(QObject):
             return False
         query = self._search.casefold()
         return (any(query in label.casefold() for label in (skin.relative, skin.name, skin.path.name))
-                and (not self._tag_filter or details["tag"] == self._tag_filter))
+                and (not self._tag_filter or self._tag_filter in self.picker.tags(skin.relative)))
 
     def apply_filters(self, *, preferred=None, fallback=None, advance_after=None, changed_relative=None, keep_pixels=False):
         self.endPixelStroke()
@@ -1010,7 +1010,7 @@ class StudioBridge(QObject):
                 details = self.picker.get(skin.relative)
                 metadata[relative] = {
                     "status": details["status"], "favorite": details["status"] == "favorite",
-                    "tags": [details["tag"]], "model": model,
+                    "tags": self.picker.tags(skin.relative), "model": model,
                     "approvedVersion": model + ":" + hashlib.sha256(destination.read_bytes()).hexdigest(),
                 }
             manifest = "daily-dress-wardrobe.json"
@@ -1367,7 +1367,7 @@ class StudioBridge(QObject):
         skin = self.current_skin()
         if not skin:
             return
-        before = self.picker.get(skin.relative)
+        before = {**self.picker.get(skin.relative), "tags": self.picker.tags(skin.relative)}
         after = {**before, **change}
         if before == after:
             return
@@ -1411,7 +1411,17 @@ class StudioBridge(QObject):
     @Slot(str)
     def setTag(self, tag):
         if tag in self.picker.categories():
-            self._edit_metadata(tag=tag)
+            self._edit_metadata(tags=[tag])
+
+    @Property("QStringList", notify=selectionChanged)
+    def selectedTags(self):
+        skin = self.current_skin()
+        return self.picker.tags(skin.relative) if skin else []
+
+    @Slot("QStringList")
+    def setTags(self, tags):
+        categories = self.picker.categories()
+        self._edit_metadata(tags=[tag for tag in categories if tag in tags])
 
     @Property("QVariantList", notify=shadingBasesChanged)
     def shadingBases(self):

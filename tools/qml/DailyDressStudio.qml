@@ -37,9 +37,6 @@ ApplicationWindow {
     property bool wardrobeCollapsed: false
     property var collapsedWardrobeLocation: null
     readonly property bool wardrobeOpen: wardrobeAvailable && !wardrobeCollapsed
-    property bool assigningCategories: false
-    property string assignmentTag: ""
-    readonly property color assignmentHighlight: "#ecdef8"
     readonly property bool wardrobeKeysEnabled: wardrobeOpen && !studio.texturePainting && !categoryDialog.visible && !skinNameDialog.visible && !undoBoundaryDialog.visible
         && !(activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
     readonly property bool sortingKeysEnabled: studio.hasSkins && wardrobeKeysEnabled
@@ -146,6 +143,105 @@ ApplicationWindow {
     palette.toolTipBase: "#fffafd"
     palette.toolTipText: ink
 
+    Popup {
+        id: wardrobeCategoryPopup
+        objectName: "wardrobeCategoryPopup"
+        parent: Overlay.overlay
+        width: 200
+        padding: 8
+        margins: 8
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 120 } }
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100 } }
+        background: SoftPopupSurface {}
+        property string skinKey: ""
+        property var draft: []
+        function openForSkin(position) {
+            skinKey = studio.selectedSkinKey
+            draft = Array.from(studio.selectedTags)
+            x = position.x
+            y = position.y - height - 4
+            open()
+        }
+        Connections {
+            target: studio
+            function onSelectionChanged() {
+                if (wardrobeCategoryPopup.visible && studio.selectedSkinKey !== wardrobeCategoryPopup.skinKey)
+                    wardrobeCategoryPopup.close()
+            }
+        }
+        contentItem: ColumnLayout {
+            LabelText { text: "Categories"; font.bold: true }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(categoryChecks.height, window.height / 2)
+                contentWidth: availableWidth
+                clip: true
+                Item {
+                    id: categoryChecks
+                    width: parent.width
+                    height: categoryRows.height
+                    Column {
+                        id: categoryRows
+                        width: parent.width
+                        Repeater {
+                            id: categoryRepeater
+                            model: studio.categories
+                            Toggle {
+                                required property var modelData
+                                objectName: "skinCategory-" + modelData.key
+                                width: categoryRows.width
+                                text: modelData.name
+                                checked: wardrobeCategoryPopup.draft.includes(modelData.key)
+                            }
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        preventStealing: true
+                        property int lastRow: -1
+                        property bool checking: false
+                        function rowAt(y) {
+                            for (let i = 0; i < categoryRepeater.count; i++) {
+                                const row = categoryRepeater.itemAt(i)
+                                if (row && y >= row.y && y < row.y + row.height)
+                                    return i
+                            }
+                            return -1
+                        }
+                        function visit(index) {
+                            const key = categoryRepeater.itemAt(index).modelData.key
+                            const tags = wardrobeCategoryPopup.draft
+                            if (checking === tags.includes(key)) return
+                            wardrobeCategoryPopup.draft = checking ? [...tags, key] : tags.filter(tag => tag !== key)
+                        }
+                        onPressed: function(mouse) {
+                            lastRow = rowAt(mouse.y)
+                            if (lastRow < 0) return
+                            checking = !wardrobeCategoryPopup.draft.includes(categoryRepeater.itemAt(lastRow).modelData.key)
+                            visit(lastRow)
+                        }
+                        onPositionChanged: function(mouse) {
+                            const row = rowAt(mouse.y)
+                            if (!pressed || lastRow < 0 || row < 0 || row === lastRow) return
+                            const step = row > lastRow ? 1 : -1
+                            for (let i = lastRow + step; i !== row + step; i += step) visit(i)
+                            lastRow = row
+                        }
+                        onReleased: {
+                            if (lastRow >= 0 && studio.selectedSkinKey === wardrobeCategoryPopup.skinKey)
+                                studio.setTags(wardrobeCategoryPopup.draft)
+                            lastRow = -1
+                        }
+                        onCanceled: {
+                            lastRow = -1
+                            wardrobeCategoryPopup.draft = Array.from(studio.selectedTags)
+                        }
+                    }
+                }
+            }
+        }
+    }
     component LabelText: Text { color: window.ink; font.pixelSize: window.compactControls ? 12 : 14 }
     component Caption: Text { color: window.muted; font.pixelSize: window.compactControls ? 11 : 12; font.weight: Font.DemiBold }
     component SoftPopupSurface: Rectangle {
@@ -1153,7 +1249,7 @@ ApplicationWindow {
                     contentWidth: availableWidth
                     ColumnLayout {
                         width: stylePanel.availableWidth
-                        spacing: window.compactControls ? 3 : 6
+                        spacing: window.compactControls ? 2 : 6
                         Pill {
                             objectName: "markStyleAreas"
                             text: "Mark areas"
@@ -2450,124 +2546,91 @@ ApplicationWindow {
                         }
                     }
                     Item { visible: studio.reviewMode; Layout.fillWidth: true }
-                    Flickable {
-                    visible: !studio.reviewMode
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    contentWidth: filterRow.implicitWidth; contentHeight: height
-                    clip: true; flickableDirection: Flickable.HorizontalFlick
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
-                    RowLayout {
-                    id: filterRow
-                    spacing: 4
-                    Rectangle {
-                        Layout.leftMargin: 4
-                        implicitWidth: modeButtons.implicitWidth + 6
-                        implicitHeight: modeButtons.implicitHeight + 6
-                        radius: height / 2
-                        color: window.assigningCategories ? window.assignmentHighlight : "#f5f1f7"
-                        border.color: window.assigningCategories ? "#c8afe4" : "#e5dbec"
-                        Behavior on color { ColorAnimation { duration: 125 } }
-                        Row {
-                            id: modeButtons
-                            anchors.centerIn: parent
-                            spacing: 2
-                            Pill {
-                                id: filterMode
-                                text: "Filter"; width: 68
-                                active: !window.assigningCategories
-                                background: Rectangle {
-                                    radius: height / 2
-                                    color: filterMode.active ? "#ffffff" : "transparent"
+                    Item {
+                        visible: !studio.reviewMode
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Flickable {
+                            anchors.fill: parent
+                            anchors.rightMargin: moreButton.visible ? moreButton.width + 6 : 0
+                            contentWidth: filterRow.implicitWidth; contentHeight: height
+                            clip: true; flickableDirection: Flickable.HorizontalFlick
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                            RowLayout {
+                                id: filterRow
+                                spacing: 4
+                                TextField {
+                                    id: wardrobeSearch
+                                    objectName: "wardrobeSearch"
+                                    Layout.preferredWidth: window.width < 1150 ? 128 : 184
+                                    placeholderTextColor: "#8d8198"; placeholderText: "Search skins…"; selectByMouse: true
+                                    onActiveFocusChanged: { if (!activeFocus) window.searchingWardrobe = false }
+                                    onTextEdited: {
+                                        if (!window.searchingWardrobe) window.rememberWardrobeLocation()
+                                        window.searchingWardrobe = true
+                                        studio.setSearch(text)
+                                    }
+                                    background: Rectangle { radius: 15; color: "#f5f1f7"; border.color: parent.activeFocus ? window.accent : "transparent" }
                                 }
-                                onClicked: window.assigningCategories = false
-                            }
-                            Pill {
-                                id: assignMode
-                                objectName: "wardrobeAssignMode"
-                                text: "Assign"; width: 68
-                                active: window.assigningCategories
-                                background: Rectangle {
-                                    radius: height / 2
-                                    color: assignMode.active ? "#ffffff" : "transparent"
+                                Repeater {
+                                    model: ["All", "Game approved", "Favorites", "Unsorted", "Removed",
+                                            ...studio.categories.map(item => "tag:" + item.key)]
+                                    delegate: Pill {
+                                        id: filterButton
+                                        required property string modelData
+                                        objectName: tagKey ? "wardrobeCategory-" + tagKey : ""
+                                        text: tagKey ? studio.categories.find(item => item.key === tagKey)?.name || "" : modelData
+                                        horizontalPadding: window.width < 1150 ? 7 : 11
+                                        padding: 6
+                                        background: Rectangle {
+                                            radius: 7
+                                            color: filterButton.active ? "#efe8f8" : filterButton.hovered ? "#f7f3fb" : "transparent"
+                                            border.color: filterButton.active ? "#dfd2ef" : "transparent"
+                                        }
+                                        readonly property string statusKey: ({"Game approved":"gameApproved", "Favorites":"favorite", "Unsorted":"unsorted", "Removed":"remove"})[modelData] || ""
+                                        readonly property string tagKey: modelData.startsWith("tag:") ? modelData.slice(4) : ""
+                                        active: modelData === "All" ? !studio.statusFilter && !studio.tagFilter :
+                                            (statusKey !== "" ? studio.statusFilter === statusKey : studio.tagFilter === tagKey)
+                                        onClicked: window.changeWardrobeFilter(modelData)
+                                        TapHandler {
+                                            acceptedButtons: Qt.RightButton
+                                            enabled: !!filterButton.tagKey && filterButton.tagKey !== "other"
+                                            onTapped: categoryDialog.showEditor(filterButton.tagKey, filterButton.text)
+                                        }
+                                    }
                                 }
-                                onClicked: {
-                                    if (window.assigningCategories) return
-                                    window.assigningCategories = true
-                                    window.assignmentTag = studio.tagFilter || ""
-                                    if (studio.tagFilter) studio.setFilter("tag:" + studio.tagFilter)
                                 }
                             }
-                        }
-                    }
-                    TextField {
-                        id: wardrobeSearch
-                        objectName: "wardrobeSearch"
-                        Layout.preferredWidth: window.width < 1150 ? 128 : 184
-                        placeholderTextColor: "#8d8198"; placeholderText: "Search skins…"; selectByMouse: true
-                        onActiveFocusChanged: { if (!activeFocus) window.searchingWardrobe = false }
-                        onTextEdited: {
-                            if (!window.searchingWardrobe) window.rememberWardrobeLocation()
-                            window.searchingWardrobe = true
-                            studio.setSearch(text)
-                        }
-                        background: Rectangle { radius: 15; color: "#f5f1f7"; border.color: parent.activeFocus ? window.accent : "transparent" }
-                    }
-                    Repeater {
-                        model: [...(window.assigningCategories ? [] : ["All", "Game approved", "Favorites", "Unsorted", "Removed"]),
-                                ...studio.categories.map(item => "tag:" + item.key)]
-                        delegate: Pill {
-                            id: filterButton
-                            required property string modelData
-                            objectName: tagKey ? "wardrobeCategory-" + tagKey : ""
-                            text: tagKey ? studio.categories.find(item => item.key === tagKey)?.name || "" : modelData
-                            horizontalPadding: window.width < 1150 ? 7 : 11
-                            padding: 6
-                            background: Rectangle {
-                                radius: 7
-                                color: filterButton.active ? "#efe8f8" : filterButton.hovered ? "#f7f3fb" : "transparent"
-                                border.color: filterButton.active ? "#dfd2ef" : "transparent"
-                            }
-                            readonly property string statusKey: ({"Game approved":"gameApproved", "Favorites":"favorite", "Unsorted":"unsorted", "Removed":"remove"})[modelData] || ""
-                            readonly property string tagKey: modelData.startsWith("tag:") ? modelData.slice(4) : ""
-                            active: window.assigningCategories ? window.assignmentTag === tagKey :
-                                modelData === "All" ? !studio.statusFilter && !studio.tagFilter :
-                                (statusKey !== "" ? studio.statusFilter === statusKey : studio.tagFilter === tagKey)
-                            onClicked: {
-                                if (window.assigningCategories) window.assignmentTag = tagKey
-                                else window.changeWardrobeFilter(modelData)
-                            }
-                        }
-                    }
-                    }
-                    }
-                    Menu {
-                        id: moreCategories
-                        parent: moreButton
-                        x: moreButton.width - width
-                        y: -height - 6
-                        background: SoftPopupSurface {}
-                        Repeater {
-                            model: [...(window.assigningCategories ? [] : ["All", "Game approved", "Favorites", "Unsorted", "Removed"]), ...studio.categories.map(item => "tag:" + item.key)]
-                            MenuItem {
-                                required property string modelData
-                                text: modelData.startsWith("tag:") ? studio.categories.find(item => item.key === modelData.slice(4))?.name || "" : modelData
-                                onTriggered: {
-                                    if (window.assigningCategories) window.assignmentTag = modelData.startsWith("tag:") ? modelData.slice(4) : ""
-                                    else window.changeWardrobeFilter(modelData)
+                        Menu {
+                            id: moreCategories
+                            parent: moreButton
+                            x: moreButton.width - width
+                            y: -height - 6
+                            background: SoftPopupSurface {}
+                            Repeater {
+                                model: ["All", "Game approved", "Favorites", "Unsorted", "Removed", ...studio.categories.map(item => "tag:" + item.key)]
+                                MenuItem {
+                                    required property string modelData
+                                    text: modelData.startsWith("tag:") ? studio.categories.find(item => item.key === modelData.slice(4))?.name || "" : modelData
+                                    onTriggered: {
+                                        window.changeWardrobeFilter(modelData)
+                                    }
                                 }
                             }
                         }
+                        ToolButton {
+                            id: moreButton
+                            objectName: "wardrobeMore"
+                            text: "More"
+                            visible: filterRow.implicitWidth > parent.width + 1
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            onClicked: moreCategories.open()
+                            background: Rectangle { radius: 9; color: "#fff"; border.color: "#ded4e7" }
+                        }
                     }
-                    ToolButton { id: moreButton; objectName: "wardrobeMore"; text: "More"; visible: studio.categories.length > 0; onClicked: moreCategories.open(); background: Rectangle { radius: 9; color: "#fff"; border.color: "#ded4e7" } }
-                    Pill { text: "+ Category"; onClicked: categoryDialog.showEditor("", "") }
-                    Pill {
-                        text: "Rename…"
-                        visible: window.assigningCategories && !studio.reviewMode
-                        enabled: !!window.assignmentTag && window.assignmentTag !== "other"
-                        onClicked: categoryDialog.showEditor(window.assignmentTag,
-                            studio.categories.find(item => item.key === window.assignmentTag)?.name || "")
-                    }
+                    Pill { text: "+ Category"; visible: !studio.reviewMode; onClicked: categoryDialog.showEditor("", "") }
                 }
                 RowLayout {
                     id: wardrobeActions
@@ -2632,17 +2695,6 @@ ApplicationWindow {
                             enabled: window.wardrobeAvailable
                             onClicked: { window.sortSkin("unsorted"); carousel.forceActiveFocus() }
                             SoftTip { text: "Clear this decision"; visible: parent.hovered }
-                        }
-                        Rectangle {
-                            visible: window.assigningCategories && !studio.reviewMode
-                            width: 1; height: 24; color: window.line
-                            Layout.leftMargin: 11; Layout.rightMargin: 8
-                        }
-                        Caption {
-                            visible: window.assigningCategories && !studio.reviewMode
-                            text: window.assignmentTag
-                                  ? "Click skins to assign " + (studio.categories.find(item => item.key === window.assignmentTag)?.name || "")
-                                  : "Choose a category to assign"
                         }
                         SoftDialog {
                             id: categoryDialog
@@ -2734,13 +2786,14 @@ ApplicationWindow {
                             }
                         }
                         Keys.forwardTo: studio.texturePainting && workspaceLoader.item ? [workspaceLoader.item] : []
-                        Keys.onLeftPressed: studio.selectVisible(studio.selectedIndex - 1)
-                        Keys.onRightPressed: studio.selectVisible(studio.selectedIndex + 1)
+                        Keys.onLeftPressed: { wardrobeCategoryPopup.close(); studio.selectVisible(studio.selectedIndex - 1) }
+                        Keys.onRightPressed: { wardrobeCategoryPopup.close(); studio.selectVisible(studio.selectedIndex + 1) }
                         WheelHandler {
                             target: null
                             onWheel: function(event) {
                                 const delta = Math.abs(event.angleDelta.y) > Math.abs(event.angleDelta.x) ? event.angleDelta.y : event.angleDelta.x
                                 if (delta !== 0) {
+                                    wardrobeCategoryPopup.close()
                                     carousel.forceActiveFocus()
                                     studio.selectVisible(studio.selectedIndex + (delta > 0 ? -1 : 1))
                                 }
@@ -2762,8 +2815,6 @@ ApplicationWindow {
                             readonly property real distance: Math.abs(x + width / 2 - carousel.contentX - carousel.width / 2)
                             readonly property real edge: Math.min(1, distance / Math.max(1, carousel.width * .47))
                             readonly property bool selected: index === studio.selectedIndex
-                            readonly property bool assigned: window.assigningCategories && !studio.reviewMode
-                                && !!window.assignmentTag && category === window.assignmentTag
                             z: selected ? 2 : 1
                             Item {
                                 anchors.fill: parent
@@ -2781,9 +2832,9 @@ ApplicationWindow {
                                 }
                                 Rectangle {
                                     anchors.fill: parent; anchors.bottomMargin: card.bottomInset
-                                    radius: 17; color: card.assigned ? window.assignmentHighlight : card.selected ? "#faf3ff" : "#ffffff"
+                                    radius: 17; color: card.selected ? "#faf3ff" : "#ffffff"
                                     Behavior on color { ColorAnimation { duration: 120 } }
-                                    border.color: card.selected ? window.accent : card.assigned ? "#c8afe4" : "#eee5f2"
+                                    border.color: card.selected ? window.accent : "#eee5f2"
                                     border.width: card.selected ? 2 : 1
                                 }
                                 Image {
@@ -2809,16 +2860,23 @@ ApplicationWindow {
                                     font.pixelSize: Math.max(11, Math.min(17, card.height * .095))
                                 }
                                 Text { x: 7; y: 5; visible: card.isReference; text: "✦"; color: window.accent; font.pixelSize: Math.max(11, Math.min(16, card.height * .09)) }
-                                Text { x: 7; y: 23; visible: card.assigned; text: "✓"; color: window.accent; font.pixelSize: 13 }
                                 HoverHandler { id: hover }
                                 SoftTip { text: card.skinFilename; delay: 650; visible: hover.hovered && !carousel.moving }
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    onTapped: function(eventPoint) {
+                                        const position = card.mapToItem(Overlay.overlay, eventPoint.position)
+                                        window.rememberSkinSelection(card.index)
+                                        carousel.forceActiveFocus()
+                                        studio.selectVisible(card.index)
+                                        wardrobeCategoryPopup.openForSkin(position)
+                                    }
+                                }
                                 TapHandler {
                                     onTapped: {
                                         window.rememberSkinSelection(card.index)
                                         carousel.forceActiveFocus()
                                         studio.selectVisible(card.index)
-                                        if (window.assigningCategories && !studio.reviewMode && window.assignmentTag)
-                                            studio.setTag(window.assignmentTag)
                                     }
                                 }
                             }
