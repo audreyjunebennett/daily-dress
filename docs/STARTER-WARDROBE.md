@@ -1,6 +1,6 @@
 # Daily Dress client and Styler setup
 
-Use the `codex/daily-dress-studio` branch for this handoff. The skin files arrive separately from Ruby.
+Use the `main` branch for this handoff. The skin files arrive separately from Ruby.
 
 1. Extract the starter folder next to `tools` in the checkout. The path should be `starter-wardrobe/skins`. On a fresh launch, the Styler picks up that folder automatically. An existing Styler installation keeps its saved folder choice.
 2. On Windows, open `tools/Open Daily Dress Skin Styler.bat` to launch the Styler. Run `npm --prefix tools/viewport ci` and `npm --prefix tools/viewport run build` first if you want the interactive 3D preview.

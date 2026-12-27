@@ -1,6 +1,6 @@
 # Daily Dress on a Mac Fabric server
 
-Use the `codex/daily-dress-studio` branch for this handoff. Build in a separate checkout and confirm the server's Minecraft and Fabric versions before changing the live instance.
+Use the `main` branch for this handoff. Build in a separate checkout and confirm the server's Minecraft and Fabric versions before changing the live instance.
 
 1. With a Java 25 JDK installed, run these from the checkout:
 
