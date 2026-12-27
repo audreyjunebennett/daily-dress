@@ -17,15 +17,13 @@ outfit in place.
 
 ## In-game commands
 
+- `/dailydress help` — explain the commands in chat
+- `/dailydress rotation [category]` — see or change the pool used after sleep. Press Tab for available categories, use `+` to combine them, or choose `all` to reset. `batch` is an alias.
 - `/dailydress on` and `/dailydress off` — opt in or out
 - `/dailydress next` — move forward after using `previous`, or choose a new outfit
 - `/dailydress previous` — return to the previous available outfit
-- `/dailydress wear <skin name>` — press Tab for approved, synced outfits and wear one directly; the sleep batch stays the same.
-- `/dailydress status` — show the active batch, eligible/total outfits, flags, and model mode
-- `/dailydress batch` — query the collection used after sleep
-- `/dailydress batch all` — use every kept outfit
-- `/dailydress batch favorites`, `casual`, `seasonal`, `dresses`, or `other` — use one saved collection
-- `/dailydress batch favorites+casual` — combine favorite status with a category
+- `/dailydress wear <skin name>` — press Tab for approved, synced outfits and wear one directly; the sleep rotation stays the same.
+- `/dailydress status` — show whether Daily Dress is enabled, the current rotation, and outfit counts
 - `/dailydress flag [optional note]` — quarantine the current PNG version and change outfits
 - `/dailydress flags` — count quarantined versions
 - `/dailydress reload` — reload `config/daily-dress/config.json`

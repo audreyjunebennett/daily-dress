@@ -1,6 +1,7 @@
 package dev.roses.dailydress;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -51,14 +52,9 @@ public final class DailyDressCommands {
                                         context.getSource().getPlayerOrException(),
                                         StringArgument.getString(context, "skin")
                                 ) ? 1 : 0)))
-                .then(Commands.literal("batch")
-                        .executes(context -> batchStatus(context.getSource()))
-                        .then(Commands.argument("filter", StringArgument.word())
-                                .executes(context -> setBatch(
-                                        context.getSource(),
-                                        StringArgument.getString(context, "filter")
-                                )))
-                )
+                .then(rotationCommand("rotation"))
+                .then(rotationCommand("batch"))
+                .then(Commands.literal("help").executes(context -> help(context.getSource())))
                 .then(Commands.literal("flag")
                         .executes(context -> flag(context.getSource(), ""))
                         .then(Commands.argument("note", StringArgument.greedyString())
@@ -71,6 +67,36 @@ public final class DailyDressCommands {
                 .then(Commands.literal("status").executes(context -> status(context.getSource())))
                 .then(Commands.literal("reload").executes(context -> reload(context.getSource())))
         );
+    }
+
+    private LiteralArgumentBuilder<CommandSourceStack> rotationCommand(String name) {
+        return Commands.literal(name)
+                .executes(context -> rotationStatus(context.getSource()))
+                .then(Commands.argument("category", StringArgument.word())
+                        .suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
+                            if (context.getSource().entity() instanceof ServerPlayer player) {
+                                wardrobe.rotationSuggestions(player, builder.getRemaining()).forEach(builder::suggest);
+                            }
+                            return builder.buildFuture();
+                        }))
+                        .executes(context -> setRotation(
+                                context.getSource(), StringArgument.getString(context, "category"))));
+    }
+
+    private int help(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        player.sendSystemMessage(message("""
+                Daily Dress commands
+                on / off — enable or pause outfit changes
+                status — see your current rotation and outfit count
+                wear <outfit> — pick a look now, with Tab suggestions
+                next / previous — browse your outfit history
+                rotation [category] — see or choose what can rotate after sleep
+                flag [note] — skip this version and choose another outfit
+                flags — see how many outfits are flagged
+                reload — reread Daily Dress settings
+                """.strip(), ChatFormatting.LIGHT_PURPLE));
+        return 1;
     }
 
     private int setEnabled(CommandSourceStack source, boolean enabled) throws CommandSyntaxException {
@@ -115,24 +141,24 @@ public final class DailyDressCommands {
         return 1;
     }
 
-    private int batchStatus(CommandSourceStack source) throws CommandSyntaxException {
+    private int rotationStatus(CommandSourceStack source) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         String batch = wardrobe.activeBatch(player);
         int eligible = wardrobe.countSkins(player);
         player.sendSystemMessage(message(
-                "Daily Dress sleep batch: “" + batch + "” (" + eligible + " outfit" + (eligible == 1 ? "" : "s")
-                        + "). Use /dailydress batch all, favorites, casual, seasonal, dresses, or favorites+casual.",
+                "Daily Dress sleep rotation: “" + batch + "” (" + eligible + " outfit" + (eligible == 1 ? "" : "s")
+                        + "). Try /dailydress rotation <category> with Tab. Use + to combine filters.",
                 ChatFormatting.LIGHT_PURPLE
         ));
         return eligible;
     }
 
-    private int setBatch(CommandSourceStack source, String requested) throws CommandSyntaxException {
+    private int setRotation(CommandSourceStack source, String requested) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         int count = wardrobe.setBatch(player, requested);
-        if (count == 0) {
+        if (count < 0) {
             player.sendSystemMessage(message(
-                    "No synced outfits match “" + requested + "”, so your current sleep batch was not changed.",
+                    "No synced outfits match “" + requested + "”, so your current sleep rotation stays the same.",
                     ChatFormatting.RED
             ));
             return 0;
@@ -142,7 +168,7 @@ public final class DailyDressCommands {
                         + " outfit" + (count == 1 ? "" : "s") + ").",
                 ChatFormatting.LIGHT_PURPLE
         ));
-        return count;
+        return Math.max(1, count);
     }
 
     private int flags(CommandSourceStack source) throws CommandSyntaxException {
@@ -163,7 +189,7 @@ public final class DailyDressCommands {
         int total = wardrobe.countAllSkins(player);
         player.sendSystemMessage(message(
                 "Daily Dress is " + (enabled ? "ON" : "OFF") + " for you; " + count
-                        + " eligible of " + total + " valid outfits in batch “" + wardrobe.activeBatch(player) + "”; "
+                        + " eligible of " + total + " valid outfits in rotation “" + wardrobe.activeBatch(player) + "”; "
                         + wardrobe.flaggedCount(player) + " flagged.",
                 enabled ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GRAY
         ));

@@ -184,7 +184,7 @@ public final class WardrobeService implements AutoCloseable {
             String batch = activeBatch(player);
             String detail = batch.equals("all")
                     ? "any approved looks in your wardrobe"
-                    : "any outfits in your active “" + batch + "” batch; use /dailydress batch all to reset it";
+                    : "any outfits in your active “" + batch + "” rotation; use /dailydress rotation all to reset it";
             player.sendSystemMessage(styled("Daily Dress could not find " + detail + ".", ChatFormatting.RED));
             if (returningFromPajamas) clearPajamas(player);
             return;
@@ -319,10 +319,37 @@ public final class WardrobeService implements AutoCloseable {
         return state.activeBatches.getOrDefault(player.getUUID().toString(), "all");
     }
 
+    public List<String> rotationSuggestions(ServerPlayer player, String input) {
+        String query = input.toLowerCase(Locale.ROOT);
+        int separator = query.lastIndexOf('+');
+        String prefix = query.substring(0, separator + 1);
+        List<String> selected = Arrays.asList(prefix.split("\\+"));
+        Set<String> categories = new java.util.TreeSet<>();
+        if (prefix.isEmpty()) categories.add("all");
+        for (Path skin : regularSkins(player, prefix)) {
+            SkinMetadata metadata = metadataFor(skin);
+            if (metadata == null) continue;
+            if (metadata.favorite) categories.add("favorites");
+            if (metadata.tags != null) {
+                for (String tag : metadata.tags) {
+                    if (tag != null && tag.matches("[a-z0-9_-]+") && !tag.equals("pajamas")) {
+                        categories.add(tag);
+                    }
+                }
+            }
+        }
+        return categories.stream()
+                .filter(category -> !selected.contains(category))
+                .map(category -> prefix + category)
+                .filter(suggestion -> suggestion.startsWith(query))
+                .limit(100)
+                .toList();
+    }
+
     public int setBatch(ServerPlayer player, String requested) {
         String batch = normalizeBatch(requested);
         int count = regularSkins(player, batch).size();
-        if (count == 0 && !batch.equals("all")) return 0;
+        if (count == 0 && !batch.equals("all")) return -1;
         state.activeBatches.put(player.getUUID().toString(), batch);
         state.save(statePath, DailyDress.LOGGER);
         return count;
