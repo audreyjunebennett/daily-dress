@@ -324,7 +324,7 @@ ApplicationWindow {
         signal showStyled()
         columns: 2
         rowSpacing: 2; columnSpacing: 3
-        visible: studio.hasSkins && studio.selectedStatus !== "remove"
+        visible: studio.hasSkins && studio.selectedStatus !== "remove" && studio.gameApproval !== "shadingBase"
         Pill {
             text: "Remove approval"
             visible: studio.gameApproval !== ""

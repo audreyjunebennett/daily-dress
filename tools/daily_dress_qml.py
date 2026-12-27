@@ -733,7 +733,7 @@ class StudioBridge(QObject):
     def _matches_browsing(self, skin, details):
         status = details["status"]
         if self._status_filter == "gameApproved":
-            if status == "remove" or not self._has_game_snapshot(skin):
+            if not self._is_game_eligible(skin) or not self._has_game_snapshot(skin):
                 return False
         elif self._status_filter == "kept":
             if status not in ("keep", "favorite"):
@@ -918,6 +918,8 @@ class StudioBridge(QObject):
                 pass
 
     def _game_approval(self, skin):
+        if self.picker.is_shading_base(skin.relative):
+            return "shadingBase"
         saved = self._game_approvals().get(skin.relative)
         if not saved:
             return ""
@@ -940,7 +942,7 @@ class StudioBridge(QObject):
     def approveForGame(self):
         skin = self.current_skin()
         if (not skin or not self._can_approve_in_current_view() or self.previewBusy or self._render_error
-                or self.picker.get(skin.relative)["status"] == "remove"):
+                or not self._is_game_eligible(skin)):
             return
         try:
             texture, _, digest = self._game_look(skin)
@@ -975,9 +977,11 @@ class StudioBridge(QObject):
             self.apply_filters()
         self.gameApprovalChanged.emit()
 
+    def _is_game_eligible(self, skin):
+        return self.picker.get(skin.relative)["status"] != "remove" and not self.picker.is_shading_base(skin.relative)
+
     def _approved_game_skins(self):
-        return [skin for skin in self.all_skins if self.picker.get(skin.relative)["status"] != "remove"
-                and self._has_game_snapshot(skin)]
+        return [skin for skin in self.all_skins if self._is_game_eligible(skin) and self._has_game_snapshot(skin)]
 
     def prepare_game_sync(self, outbox, skins):
         outbox = outbox.resolve()
@@ -1420,6 +1424,7 @@ class StudioBridge(QObject):
             self.statusChanged.emit()
             return
         self.shadingBasesChanged.emit()
+        self.gameApprovalChanged.emit()
         if self._status_filter == "gameApproved":
             self.apply_filters(changed_relative=skin.relative)
         self._refresh_preview()
