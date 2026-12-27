@@ -2541,98 +2541,109 @@ ApplicationWindow {
                     }
                 }
                 RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
+                    id: wardrobeActions
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 18
+                    Layout.rightMargin: 18
                     spacing: 4
-                    Pill {
-                        objectName: "chooseSkinsFolder"
-                        text: "Choose skins folder…"
-                        horizontalPadding: 8; padding: 5
-                        onClicked: {
-                            const previousSource = studio.wardrobeLocation().source
-                            studio.chooseSource()
-                            if (studio.wardrobeLocation().source !== previousSource) {
-                                window.wardrobeBack = []
-                                window.wardrobeForward = []
-                                wardrobeSearch.clear()
+                    RowLayout {
+                        id: wardrobeSetup
+                        spacing: 4
+                        Pill {
+                            objectName: "chooseSkinsFolder"
+                            text: "Choose skins folder…"
+                            horizontalPadding: 8; padding: 5
+                            onClicked: {
+                                const previousSource = studio.wardrobeLocation().source
+                                studio.chooseSource()
+                                if (studio.wardrobeLocation().source !== previousSource) {
+                                    window.wardrobeBack = []
+                                    window.wardrobeForward = []
+                                    wardrobeSearch.clear()
+                                }
+                            }
+                            SoftTip { text: "Pick the folder of skin PNGs to browse and edit"; visible: parent.hovered }
+                        }
+                        Pill {
+                            objectName: "minecraftProfile"
+                            text: "Minecraft profile… " + studio.gameSyncName
+                            visible: !studio.reviewMode
+                            horizontalPadding: 8; padding: 5
+                            onClicked: studio.connectGameSync()
+                            SoftTip { text: "Choose the Minecraft instance that receives game-approved looks"; visible: parent.hovered }
+                        }
+                    }
+                    Item {
+                        Layout.preferredWidth: Math.max(0, (wardrobeActions.width - wardrobeDecisions.implicitWidth) / 2
+                            - wardrobeSetup.width - 2 * wardrobeActions.spacing)
+                    }
+                    RowLayout {
+                        id: wardrobeDecisions
+                        spacing: 4
+                        Caption {
+                            text: studio.selectionHeld ? "DECISION · OUTSIDE FILTER" : "DECISION"
+                            Layout.rightMargin: 7
+                            SoftTip { text: "This skin stays selected until you browse to another skin or change the filter."; visible: studio.selectionHeld && heldHover.hovered }
+                            HoverHandler { id: heldHover }
+                        }
+                        Repeater {
+                            model: [["♥ Favorite", "favorite", 1], ["Remove", "remove", 2]]
+                            delegate: Pill {
+                                required property var modelData
+                                text: (studio.reviewMode ? modelData[2] + " · " : "") + modelData[0]
+                                active: studio.selectedStatus === modelData[1]
+                                enabled: studio.hasSkins && window.wardrobeAvailable
+                                onClicked: { window.sortSkin(modelData[1]); carousel.forceActiveFocus() }
+                                SoftTip { text: (modelData[1] === "remove" && parent.active ? "Click again to restore · " : "") + "Shortcut: " + modelData[2]; visible: parent.hovered }
                             }
                         }
-                        SoftTip { text: "Pick the folder of skin PNGs to browse and edit"; visible: parent.hovered }
-                    }
-                    Pill {
-                        objectName: "minecraftProfile"
-                        text: "Minecraft profile… " + studio.gameSyncName
-                        visible: !studio.reviewMode
-                        horizontalPadding: 8; padding: 5
-                        onClicked: studio.connectGameSync()
-                        SoftTip { text: "Choose the Minecraft instance that receives game-approved looks"; visible: parent.hovered }
-                    }
-                    Rectangle {
-                        visible: !studio.reviewMode
-                        width: 1; height: 20; color: window.line
-                        Layout.leftMargin: 4; Layout.rightMargin: 4
-                    }
-                    Caption {
-                        text: studio.selectionHeld ? "DECISION · OUTSIDE FILTER" : "DECISION"
-                        Layout.rightMargin: 7
-                        SoftTip { text: "This skin stays selected until you browse to another skin or change the filter."; visible: studio.selectionHeld && heldHover.hovered }
-                        HoverHandler { id: heldHover }
-                    }
-                    Repeater {
-                        model: [["♥ Favorite", "favorite", 1], ["Remove", "remove", 2]]
-                        delegate: Pill {
-                            required property var modelData
-                            text: (studio.reviewMode ? modelData[2] + " · " : "") + modelData[0]
-                            active: studio.selectedStatus === modelData[1]
-                            enabled: studio.hasSkins && window.wardrobeAvailable
-                            onClicked: { window.sortSkin(modelData[1]); carousel.forceActiveFocus() }
-                            SoftTip { text: (modelData[1] === "remove" && parent.active ? "Click again to restore · " : "") + "Shortcut: " + modelData[2]; visible: parent.hovered }
+                        Pill {
+                            text: "Unsort"; horizontalPadding: 8
+                            visible: !studio.reviewMode && studio.hasSkins && studio.selectedStatus !== "unsorted"
+                            enabled: window.wardrobeAvailable
+                            onClicked: { window.sortSkin("unsorted"); carousel.forceActiveFocus() }
+                            SoftTip { text: "Clear this decision"; visible: parent.hovered }
                         }
-                    }
-                    Pill {
-                        text: "Unsort"; horizontalPadding: 8
-                        visible: !studio.reviewMode && studio.hasSkins && studio.selectedStatus !== "unsorted"
-                        enabled: window.wardrobeAvailable
-                        onClicked: { window.sortSkin("unsorted"); carousel.forceActiveFocus() }
-                        SoftTip { text: "Clear this decision"; visible: parent.hovered }
-                    }
-                    Rectangle {
-                        visible: window.assigningCategories && !studio.reviewMode
-                        width: 1; height: 24; color: window.line
-                        Layout.leftMargin: 11; Layout.rightMargin: 8
-                    }
-                    Caption {
-                        visible: window.assigningCategories && !studio.reviewMode
-                        text: window.assignmentTag
-                              ? "Click skins to assign " + (studio.categories.find(item => item.key === window.assignmentTag)?.name || "")
-                              : "Choose a category to assign"
-                    }
-                    Dialog {
-                        id: categoryDialog
-                        property string key: ""
-                        anchors.centerIn: Overlay.overlay
-                        modal: true
-                        title: key ? "Rename category" : "New category"
-                        function showEditor(categoryKey, name) {
-                            key = categoryKey
-                            categoryName.text = name
-                            categoryError.text = ""
-                            open()
-                            categoryName.forceActiveFocus()
-                            categoryName.selectAll()
+                        Rectangle {
+                            visible: window.assigningCategories && !studio.reviewMode
+                            width: 1; height: 24; color: window.line
+                            Layout.leftMargin: 11; Layout.rightMargin: 8
                         }
-                        function save() {
-                            categoryError.text = studio.saveCategory(key, categoryName.text)
-                            if (!categoryError.text) close()
+                        Caption {
+                            visible: window.assigningCategories && !studio.reviewMode
+                            text: window.assignmentTag
+                                  ? "Click skins to assign " + (studio.categories.find(item => item.key === window.assignmentTag)?.name || "")
+                                  : "Choose a category to assign"
                         }
-                        ColumnLayout {
-                            TextField { id: categoryName; placeholderText: "Category name"; maximumLength: 40; onAccepted: categoryDialog.save() }
-                            LabelText { id: categoryError; visible: !!text }
-                            Row {
-                                Pill { text: "Cancel"; onClicked: categoryDialog.close() }
-                                Pill { text: "Save"; active: true; onClicked: categoryDialog.save() }
+                        Dialog {
+                            id: categoryDialog
+                            property string key: ""
+                            anchors.centerIn: Overlay.overlay
+                            modal: true
+                            title: key ? "Rename category" : "New category"
+                            function showEditor(categoryKey, name) {
+                                key = categoryKey
+                                categoryName.text = name
+                                categoryError.text = ""
+                                open()
+                                categoryName.forceActiveFocus()
+                                categoryName.selectAll()
+                            }
+                            function save() {
+                                categoryError.text = studio.saveCategory(key, categoryName.text)
+                                if (!categoryError.text) close()
+                            }
+                            ColumnLayout {
+                                TextField { id: categoryName; placeholderText: "Category name"; maximumLength: 40; onAccepted: categoryDialog.save() }
+                                LabelText { id: categoryError; visible: !!text }
+                                Row {
+                                    Pill { text: "Cancel"; onClicked: categoryDialog.close() }
+                                    Pill { text: "Save"; active: true; onClicked: categoryDialog.save() }
+                                }
                             }
                         }
                     }
+                    Item { Layout.fillWidth: true }
                 }
                 Item {
                     id: carouselArea
