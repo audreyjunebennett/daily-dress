@@ -43,6 +43,19 @@ With Daily Dress updated on both client and server, `/dailydress on` asks the
 client to send its roster immediately. Outfit changes refresh the player's skin
 without the local respawn transition used for older clients.
 
+## In-game UV wraps
+
+With [Female Gender Mod 5.1.1](https://modrinth.com/mod/female-gender/version/5.1.1%2Bmc26.4-fabric),
+open **/daily-dress-uv** in a world. Daily Dress imports your saved wrap as Default the first
+time you open the editor. Choose the skin layer, side, and face above the texture. Scroll to
+zoom, right-drag to pan, and drag the rectangle or its corners to edit the UVs. The live
+preview shows the draft while you edit.
+
+**Save for This Skin** sets an override for the texture and arm model you're wearing.
+**Save as Default** changes the wrap inherited by skins without an override. **Use Default**
+removes the current skin's override. Profiles are saved locally for your player account in
+`config/daily-dress/uv-profiles` and applied to your character on this client.
+
 ## Bright Styling Studio prototype
 
 Run `tools/Open Daily Dress Skin Styler.bat` for the new PySide6/QML shell.

@@ -18,7 +18,8 @@
   },
   "mixins": ["daily-dress.mixins.json"],
   "suggests": {
-    "skinrestorer": ">=2.11.1"
+    "skinrestorer": ">=2.11.1",
+    "female_gender_mod": ">=5.1.1"
   },
   "depends": {
     "fabricloader": ">=0.20.0",
