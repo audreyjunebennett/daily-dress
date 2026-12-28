@@ -46,7 +46,8 @@ without the local respawn transition used for older clients.
 ## In-game UV wraps
 
 With [Female Gender Mod 5.1.1](https://modrinth.com/mod/female-gender/version/5.1.1%2Bmc26.4-fabric),
-open **/daily-dress-uv** in a world. Daily Dress imports your saved wrap as Default the first
+press **H** to open its wardrobe and choose **Daily Dress UV Editor**. The
+**/daily-dress-uv** command also opens the editor. Daily Dress imports your saved wrap as Default the first
 time you open the editor. Choose the skin layer, side, and face above the texture. Scroll to
 zoom, right-drag to pan, and drag the rectangle or its corners to edit the UVs. The live
 preview shows the draft while you edit.

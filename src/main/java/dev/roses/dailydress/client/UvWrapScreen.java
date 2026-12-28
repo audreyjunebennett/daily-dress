@@ -28,6 +28,7 @@ public final class UvWrapScreen extends Screen {
     };
     private enum Drag { NONE, PAN, MOVE, START, END }
 
+    private final Screen parent;
     private final LocalPlayer player;
     private final String skinKey;
     private final Identifier texture;
@@ -54,9 +55,13 @@ public final class UvWrapScreen extends Screen {
     private String status = "";
 
     static void open(Minecraft minecraft) {
+        open(minecraft, null);
+    }
+
+    public static void open(Minecraft minecraft, Screen parent) {
         if (minecraft.player == null) return;
         try {
-            minecraft.gui.setScreen(new UvWrapScreen(minecraft.player, UvProfiles.open(minecraft.player)));
+            minecraft.gui.setScreen(new UvWrapScreen(parent, minecraft.player, UvProfiles.open(minecraft.player)));
         } catch (IOException | RuntimeException exception) {
             DailyDress.LOGGER.warn("Could not open the UV editor", exception);
             minecraft.player.sendSystemMessage(Component.literal("Could not open the UV editor. " +
@@ -64,8 +69,9 @@ public final class UvWrapScreen extends Screen {
         }
     }
 
-    private UvWrapScreen(LocalPlayer player, UvProfiles profiles) {
+    private UvWrapScreen(Screen parent, LocalPlayer player, UvProfiles profiles) {
         super(Component.literal("Daily Dress · UV Wrap"));
+        this.parent = parent;
         this.player = player;
         this.profiles = profiles;
         skinKey = UvProfiles.skinKey(player);
@@ -247,6 +253,11 @@ public final class UvWrapScreen extends Screen {
         if (drag == Drag.NONE) return super.mouseReleased(mouse);
         drag = Drag.NONE;
         return true;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.gui.setScreen(minecraft.player == player ? parent : null);
     }
 
     @Override
